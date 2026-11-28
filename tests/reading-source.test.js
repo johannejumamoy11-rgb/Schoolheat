@@ -48,6 +48,37 @@ test('one data-file action updates History and the live forecast without user ch
   assert.doesNotMatch(script, /GITHUB_TOKEN|ghp_[A-Za-z0-9]/);
 });
 
+test('free adaptive forecast retrains on upload and daily schedule', () => {
+  const workflow = fs.readFileSync(
+    path.join(__dirname, '..', '.github', 'workflows', 'generate-forecast.yml'),
+    'utf8'
+  );
+  const python = fs.readFileSync(
+    path.join(__dirname, '..', 'scripts', 'generate_forecast.py'),
+    'utf8'
+  );
+  const manual = fs.readFileSync(
+    path.join(__dirname, '..', 'manual', 'APP_OPERATION_MANUAL-en.md'),
+    'utf8'
+  );
+  const subtitle = 'Adaptive Python models retrain on every uploaded CSV and on a daily schedule, then the app refreshes the published forecast automatically.';
+  const i18nContext = { window: {} };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'locales.js'), 'utf8'), i18nContext);
+  const dictionaries = i18nContext.window.SCHOOLHEAT_I18N.translations;
+
+  assert.match(index, /Adaptive Python models retrain on every uploaded CSV and on a daily schedule/);
+  assert.match(workflow, /data\/schoolheat_readings\.csv/);
+  assert.match(workflow, /cron: '17 2 \* \* \*'/);
+  assert.match(workflow, /python scripts\/generate_forecast\.py/);
+  assert.match(python, /metrics = evaluate\(train_rows, models\)/);
+  assert.match(python, /model\.fit\(x_train, y_train\)/);
+  assert.match(script, /startForecastRefreshPolling\(previousGeneratedAt\)/);
+  assert.match(manual, /\*\*60-Minute Forecast\*\* is adaptive/);
+  for (const language of ['tl', 'ceb', 'war']) {
+    assert.ok(dictionaries[language][subtitle], `${language} needs the adaptive forecast subtitle`);
+  }
+});
+
 test('builds a validated six-column forecast CSV from imported readings', () => {
   context.document = { getElementById: () => null };
   const csv = app.buildForecastCsvFromReadings([
@@ -1356,7 +1387,7 @@ test('stores role-and-number contacts locally with tel links and no SMS sending'
   assert.match(script, /data-delete-contact/);
   assert.match(script, /call\.href = tel/);
   assert.match(script, /node\.closest\?\.\('\[data-no-translate\]'\)/);
-  assert.match(serviceWorker, /schoolheat-v150/);
+  assert.match(serviceWorker, /schoolheat-v151/);
   assert.match(serviceWorker, /fetch\(url, \{ cache: 'reload' \}\)/);
   assert.match(serviceWorker, /if \(!response\.ok\) throw new Error/);
   assert.doesNotMatch(serviceWorker, /cache\.addAll\(/);
@@ -1454,7 +1485,7 @@ test('lets users choose any text size and carries it into the manual', () => {
   assert.match(reader, /scale >= 0\.5 && scale <= 2\.5/);
   assert.match(reader, /setProperty\('--text-scale', String\(scale\)\)/);
   assert.doesNotMatch(reader, /font-size:\s*\d+px/);
-  assert.match(serviceWorker, /schoolheat-v150/);
+  assert.match(serviceWorker, /schoolheat-v151/);
   assert.match(serviceWorker, /fetch\(url, \{ cache: 'reload' \}\)/);
   assert.match(serviceWorker, /if \(!response\.ok\) throw new Error/);
   assert.doesNotMatch(serviceWorker, /cache\.addAll\(/);
