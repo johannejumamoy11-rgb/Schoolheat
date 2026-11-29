@@ -15,8 +15,8 @@
 #include <sys/time.h>
 #include <time.h>
 
-const char *AP_SSID = "SchoolHeat";
 const char *AP_PASSWORD = "TUKLAS2026";
+const char *DEVICE_NAME = "SchoolHeat-Laptop1";
 const char *APP_ORIGIN = "https://johannejumamoy11-rgb.github.io";
 
 constexpr uint8_t DHT_PIN = 4;
@@ -39,6 +39,8 @@ WebServer server(80);
 BLECharacteristic *bleResponseCharacteristic = nullptr;
 Preferences prefs;
 String deviceId;
+String deviceName;
+String accessPointName;
 String bootId;
 String sensorLocation;
 uint64_t nextSequence = 1;
@@ -49,6 +51,12 @@ int64_t timeAnchorEpochMs = 0;
 bool timeIsSet = false;
 bool storageReady = false;
 bool storageFull = false;
+bool sensorSampleAttempted = false;
+bool sensorReadingValid = false;
+bool latestSampleSaved = false;
+float latestTemperature = NAN;
+float latestHumidity = NAN;
+uint64_t latestSavedSequence = 0;
 uint32_t droppedReadings = 0;
 portMUX_TYPE bleCommandMux = portMUX_INITIALIZER_UNLOCKED;
 char bleCommandBuffer[BLE_COMMAND_MAX] = {};
@@ -154,6 +162,14 @@ void processBleCommand(const String &command) {
     response["storageFull"] = storageFull;
     response["pendingReadings"] = pending;
     response["latestSequence"] = nextSequence - 1;
+    response["sensorSampleAttempted"] = sensorSampleAttempted;
+    response["sensorReadingValid"] = sensorReadingValid;
+    response["latestSampleSaved"] = latestSampleSaved;
+    response["latestSavedSequence"] = latestSavedSequence;
+    if (sensorReadingValid) {
+      response["latestTemperature"] = latestTemperature;
+      response["latestHumidity"] = latestHumidity;
+    }
     response["droppedReadingsSinceBoot"] = droppedReadings;
     response["sensorErrors"] = sensorErrors;
   } else if (operation == "location") {
@@ -249,7 +265,7 @@ void processBleCommand(const String &command) {
 }
 
 void startBluetoothService() {
-  BLEDevice::init("SchoolHeat ESP32");
+  BLEDevice::init(deviceName.c_str());
   BLEDevice::setMTU(517);
   BLEServer *bleServer = BLEDevice::createServer();
   bleServer->setCallbacks(new BleConnectionCallbacks());
@@ -401,6 +417,14 @@ void handleStatus() {
   doc["storageReady"] = storageReady;
   doc["storageFull"] = storageFull;
   doc["pendingReadings"] = pending;
+  doc["sensorSampleAttempted"] = sensorSampleAttempted;
+  doc["sensorReadingValid"] = sensorReadingValid;
+  doc["latestSampleSaved"] = latestSampleSaved;
+  doc["latestSavedSequence"] = latestSavedSequence;
+  if (sensorReadingValid) {
+    doc["latestTemperature"] = latestTemperature;
+    doc["latestHumidity"] = latestHumidity;
+  }
   doc["droppedReadingsSinceBoot"] = droppedReadings;
   doc["sensorErrors"] = sensorErrors;
   String body;
@@ -514,10 +538,9 @@ void handleLocation() {
 }
 
 bool recordSensorSample() {
-  if (sensorLocation.isEmpty()) {
-    Serial.println("Choose a SchoolHeat location from the app before logging readings.");
-    return false;
-  }
+  sensorSampleAttempted = true;
+  sensorReadingValid = false;
+  latestSampleSaved = false;
   const float temperature = dht.readTemperature();
   const float humidity = dht.readHumidity();
   if (!isfinite(temperature) || !isfinite(humidity) ||
@@ -526,6 +549,9 @@ bool recordSensorSample() {
     Serial.println("DHT22 sample invalid; not saved.");
     return false;
   }
+  sensorReadingValid = true;
+  latestTemperature = roundf(temperature * 10) / 10;
+  latestHumidity = roundf(humidity * 10) / 10;
   if (!storageReady) {
     Serial.println("Flash storage unavailable; sample not saved.");
     return false;
@@ -568,9 +594,12 @@ bool recordSensorSample() {
   }
   ++nextSequence;
   storageFull = false;
-  Serial.printf("Saved #%llu: %.1f C, %.1f%% RH%s\n",
+  latestSampleSaved = true;
+  latestSavedSequence = nextSequence - 1;
+  Serial.printf("Saved #%llu: %.1f C, %.1f%% RH%s%s\n",
                 static_cast<unsigned long long>(nextSequence - 1),
-                temperature, humidity, timeIsSet ? "" : " (time pending)");
+                temperature, humidity, timeIsSet ? "" : " (time pending)",
+                sensorLocation.isEmpty() ? " (location pending)" : "");
   return true;
 }
 
@@ -588,13 +617,18 @@ void handleSample() {
 }
 
 bool startAccessPoint() {
+  const String configuredName = DEVICE_NAME;
+  if (configuredName.isEmpty() || configuredName.length() > 32) {
+    Serial.println("ERROR: DEVICE_NAME must be between 1 and 32 characters.");
+    return false;
+  }
   if (String(AP_PASSWORD).startsWith("CHANGE_ME") ||
       String(AP_PASSWORD).length() < 8) {
     Serial.println("ERROR: Set AP_PASSWORD to a private value of at least 8 characters.");
     return false;
   }
   WiFi.mode(WIFI_AP);
-  if (!WiFi.softAP(AP_SSID, AP_PASSWORD)) {
+  if (!WiFi.softAP(accessPointName.c_str(), AP_PASSWORD)) {
     Serial.println("ERROR: Could not start the SchoolHeat Wi-Fi access point.");
     return false;
   }
@@ -602,7 +636,9 @@ bool startAccessPoint() {
   Serial.println();
   Serial.println("SchoolHeat Wi-Fi access point started.");
   Serial.print("Wi-Fi name: ");
-  Serial.println(AP_SSID);
+  Serial.println(accessPointName);
+  Serial.print("Bluetooth name: ");
+  Serial.println(deviceName);
   Serial.println("Use the private AP_PASSWORD configured in the sketch.");
   Serial.print("ESP32 API address: http://");
   Serial.println(WiFi.softAPIP());
@@ -613,6 +649,8 @@ void setup() {
   Serial.begin(115200);
   dht.begin();
   deviceId = String(static_cast<uint32_t>(ESP.getEfuseMac()), HEX);
+  deviceName = DEVICE_NAME;
+  accessPointName = DEVICE_NAME;
   bootId = String(esp_random(), HEX);
   Serial.println("Mounting LittleFS; it will be formatted automatically if mounting fails.");
   storageReady = LittleFS.begin(true);
@@ -648,6 +686,9 @@ void setup() {
   startBluetoothService();
   server.begin();
   Serial.println("SchoolHeat API server started.");
+  if (millis() < 2000) {
+    delay(2000 - millis());
+  }
   recordSensorSample();
   lastSampleAt = millis();
 }

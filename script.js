@@ -35,38 +35,6 @@ const LOCATIONS = [
   { name: "1 Classroom, DepEd SS Building", x: 50.4, y: 37.4, baseTemp: 31.5, baseHum: 66 }
 ];
 
-const CAMPUS_IMAGE_PINS = [
-  { number: 1, x: 78.78, y: 80.18 },
-  { number: 2, x: 86.38, y: 71.24 },
-  { number: 3, x: 44.13, y: 80.18 },
-  { number: 4, x: 21.45, y: 88.52 },
-  { number: 5, x: 31.77, y: 88.62 },
-  { number: 6, x: 64.81, y: 29.57 },
-  { number: 7, x: 68.07, y: 52.74 },
-  { number: 8, x: 7.52, y: 67.17 },
-  { number: 9, x: 15.62, y: 52.74 },
-  { number: 10, x: 6.02, y: 33.03 },
-  { number: 11, x: 28.68, y: 24.70 },
-  { number: 12, x: 74.81, y: 40.29 },
-  { number: 13, x: 22.72, y: 50.71 },
-  { number: 14, x: 11.86, y: 8.64 },
-  { number: 15, x: 20.28, y: 24.54 },
-  { number: 16, x: 35.21, y: 24.54 },
-  { number: 17, x: 51.00, y: 31.81 },
-  { number: 18, x: 83.15, y: 20.83 },
-  { number: 19, x: 72.76, y: 19.41 },
-  { number: 20, x: 95.28, y: 20.17 },
-  { number: 21, x: 22.77, y: 5.74 },
-  { number: 22, x: 41.25, y: 11.18 },
-  { number: 23, x: 62.82, y: 14.18 },
-  { number: 24, x: 69.97, y: 19.36 },
-  { number: 25, x: 87.51, y: 45.63 },
-  { number: 26, x: 96.39, y: 54.52 },
-  { number: 27, x: 81.16, y: 40.29 },
-  { number: 28, x: 2.69, y: 12.30 },
-  { number: 29, x: 77.28, y: 20.17 }
-];
-
 const STUDY_CLASSROOMS = [
   "Einstein Classroom",
   "Newton Classroom",
@@ -418,14 +386,10 @@ const FORECAST_CANDIDATE_MODELS = [
   'lightgbm-style'
 ];
 
-const FORECAST_DEFAULT_MODEL = 'xgboost-style';
-const FORECAST_HORIZON_MINUTES = 60;
-const FORECAST_MIN_HOLDOUTS = 10;
-
 const FORECAST_MODEL_LABELS = {
-  'random-forest': 'Random Forest (Python)',
-  'xgboost-style': 'XGBoost (Python)',
-  'lightgbm-style': 'LightGBM (Python)',
+  'random-forest': 'Random Forest (custom JS)',
+  'xgboost-style': 'XGBoost (custom JS)',
+  'lightgbm-style': 'LightGBM (custom JS)',
   persistence: 'Persistence baseline'
 };
 
@@ -436,37 +400,14 @@ const ESP32_BRIDGE_BASE = 'http://localhost:8765';
 const SMS_QUEUE_STORAGE_KEY = 'sh_pending_sms';
 const SMS_QUEUE_MAX_ITEMS = 20;
 const SMS_RETRY_DELAY_MS = 5 * 60 * 1000;
-const LOCAL_CONTACTS_STORAGE_KEY = 'sh_local_contacts';
-const LOCAL_CONTACTS_MAX_ITEMS = 50;
-const TEXT_SIZE_MIN_PERCENT = 50;
-const TEXT_SIZE_MAX_PERCENT = 250;
-const TEXT_SIZE_DEFAULT_PERCENT = 100;
-const TEXT_SIZE_PRESETS = { normal: 100, large: 115, xlarge: 130, xxlarge: 145 };
-
-function normalizeTextSize(value) {
-  if (Object.prototype.hasOwnProperty.call(TEXT_SIZE_PRESETS, value)) return TEXT_SIZE_PRESETS[value];
-  const percent = Number(value);
-  if (!Number.isFinite(percent)) return TEXT_SIZE_DEFAULT_PERCENT;
-  return Math.min(TEXT_SIZE_MAX_PERCENT, Math.max(TEXT_SIZE_MIN_PERCENT, Math.round(percent)));
-}
-
 const HISTORY_PAGE_SIZE = 50;
 
 class SchoolHeatApp {
   constructor() {
-    const defaultSettings = { firebase: true, browserNotifications: false, pushAlerts: false, smsAlerts: false, smsNumbers: '', outlier: true, spike: true, demoMode: false, tempOffset: 0, humidityOffset: 0, darkMode: true, colorMode: 'automatic', accentPalette: 'schoolheat', customAccentColor: '#287985', customPaletteStyle: 'balanced', customPaletteColors: null, language: 'en', textSize: 100 };
+    const defaultSettings = { firebase: true, browserNotifications: false, pushAlerts: false, smsAlerts: false, smsNumbers: '', outlier: true, spike: true, demoMode: false, tempOffset: 0, humidityOffset: 0, darkMode: true, colorMode: 'automatic', accentPalette: 'schoolheat', customAccentColor: '#287985', customPaletteStyle: 'balanced', customPaletteColors: null, language: 'en' };
     try {
       const storedReadings = JSON.parse(localStorage.getItem('sh_readings') || '[]');
       this.readings = Array.isArray(storedReadings) ? storedReadings : [];
-      let readingsChanged = false;
-      this.readings.forEach(reading => {
-        const heatIndex = Number(reading?.heatIndex);
-        if (!Number.isFinite(heatIndex) || heatIndex <= 54) return;
-        reading.heatIndex = 54;
-        reading.status = this.getStatus(54);
-        readingsChanged = true;
-      });
-      if (readingsChanged) localStorage.setItem('sh_readings', JSON.stringify(this.readings));
     } catch (error) {
       this.readings = [];
       localStorage.removeItem('sh_readings');
@@ -482,7 +423,6 @@ class SchoolHeatApp {
     if (!['automatic', 'unified'].includes(this.settings.colorMode)) {
       this.settings.colorMode = 'automatic';
     }
-    this.settings.textSize = normalizeTextSize(this.settings.textSize);
     if (!['balanced', 'warm', 'cool', 'analogous', 'complementary', 'monochrome'].includes(this.settings.customPaletteStyle)) {
       this.settings.customPaletteStyle = 'balanced';
     }
@@ -504,13 +444,10 @@ class SchoolHeatApp {
     this.localizedAttributes = new WeakMap();
     this.languageObserver = null;
     this.currentTab = 'dashboard';
-    this.editingLocalContactId = null;
     this.historyPage = 0;
     this.historyFilterTimer = null;
     this.forecastChartLoaded = false;
     this.forecastComparisonCache = null;
-    this.forecastRefreshTimer = null;
-    this.forecastRefreshToken = 0;
     this.dashboardForecastObserver = null;
     this.dashboardForecastRenderScheduled = false;
     this.dashboardForecastVisibilityHandler = null;
@@ -518,8 +455,6 @@ class SchoolHeatApp {
     this.trendActiveIndex = null;
     this.distributionChartLoaded = false;
     this.mapZoom = 1;
-    this.mapLocationPickMode = false;
-    this.monitorFormStatusKey = null;
     this.lastDeviceStatus = null;
     this._resizeHandler = null;
     this.autoReadActive = false;
@@ -549,7 +484,6 @@ class SchoolHeatApp {
     this.populateLocations();
     this.applySettings();
     this.bindEvents();
-    this.renderLocalContacts();
     this.setupNavigation();
     this.bindSettingsEvents();
     this.updateAutoReadButton();
@@ -560,7 +494,6 @@ class SchoolHeatApp {
     this.renderMap();
     this.setupForecastObserver();
     this.setupTrendObserver();
-    this.setupLocationTrendEvents();
     this.setupDistributionObserver();
     this.setupPullToRefresh();
     this.setupMapZoomControls();
@@ -759,547 +692,6 @@ class SchoolHeatApp {
     return freshness;
   }
 
-  getReadingSourceLabel(reading) {
-    if (!reading) return this.translateText('No source information');
-    if (reading.source === 'demo' || reading.isDemo) return this.translateText('DEMO DATA');
-    if (reading.source === 'esp32' || String(reading.id ?? '').startsWith('esp32-')) {
-      return this.translateText('ESP32 DHT22');
-    }
-    if (reading.source === 'imported' || reading.sourceFile) {
-      const sourceFile = String(reading.sourceFile || '').slice(0, 100);
-      const importedLabel = this.translateText('IMPORTED');
-      return sourceFile ? `${importedLabel} · ${sourceFile}` : importedLabel;
-    }
-    if (reading.source === 'manual') return this.translateText('MANUAL ENTRY');
-    return this.translateText('SOURCE NOT RECORDED');
-  }
-
-  async importReadingsFile(file, options = {}) {
-    const maxFileSize = 5 * 1024 * 1024;
-    if (file.size > maxFileSize) {
-      throw new Error('Choose a file smaller than 5 MB.');
-    }
-
-    const extension = file.name.split('.').pop()?.toLowerCase();
-    let rows;
-    if (extension === 'csv') {
-      rows = this.parseDelimitedText(await file.text());
-    } else if (extension === 'xlsx') {
-      rows = await this.parseXlsxFile(file);
-    } else {
-      throw new Error('Choose a CSV or Excel (.xlsx) file.');
-    }
-
-    const parsed = this.normalizeUploadedReadings(rows, file.name);
-    if (!parsed.readings.length) {
-      throw new Error('No valid rows found. Check the timestamp, temperature, and humidity columns.');
-    }
-
-    const existingIds = new Set(this.readings.map(reading => String(reading.id)));
-    const imported = parsed.readings.filter(reading => !existingIds.has(String(reading.id)));
-    if (!imported.length) {
-      if (!options.silent) this.toast('These readings are already in your history.', 'info');
-      return { imported: [], skipped: parsed.skipped, duplicate: true };
-    }
-
-    const previousReadings = this.readings;
-    this.readings = [...previousReadings, ...imported].sort((a, b) => {
-      const timeA = new Date(a.timestamp).getTime();
-      const timeB = new Date(b.timestamp).getTime();
-      if (!Number.isFinite(timeA)) return Number.isFinite(timeB) ? 1 : 0;
-      if (!Number.isFinite(timeB)) return -1;
-      return timeB - timeA;
-    });
-    try {
-      this.saveReadings();
-    } catch (error) {
-      this.readings = previousReadings;
-      throw new Error(`Could not save imported readings in this browser: ${error.message}`);
-    }
-
-    this.lastObservedReadingId = this.readings[0]?.id ?? this.lastObservedReadingId;
-    this.forecastComparisonCache = null;
-    this.updateDashboard();
-    this.renderHistory();
-    this.renderMap();
-    this.updateMonitorGauge();
-    if (this.currentTab === 'forecast') this.drawForecastChart();
-    if (!options.silent) {
-      const skipped = parsed.skipped ? ` ${parsed.skipped} invalid row(s) skipped.` : '';
-      this.toast(`Imported ${imported.length} reading(s) from ${file.name}.${skipped}`, 'success');
-    }
-    return { imported, skipped: parsed.skipped, duplicate: false };
-  }
-
-  parseDelimitedText(text) {
-    const source = String(text ?? '').replace(/^\uFEFF/, '');
-    const firstLine = source.split(/\r?\n/, 1)[0] || '';
-    let delimiter = ',';
-    let maxCount = -1;
-    for (const candidate of [',', ';', '\t']) {
-      let count = 0;
-      let quoted = false;
-      for (let index = 0; index < firstLine.length; index++) {
-        if (firstLine[index] === '"') {
-          if (quoted && firstLine[index + 1] === '"') index++;
-          else quoted = !quoted;
-        } else if (!quoted && firstLine[index] === candidate) {
-          count++;
-        }
-      }
-      if (count > maxCount) {
-        delimiter = candidate;
-        maxCount = count;
-      }
-    }
-    if (maxCount < 1) throw new Error('The CSV file does not appear to contain a header row.');
-
-    const rows = [];
-    let row = [];
-    let cell = '';
-    let quoted = false;
-    for (let index = 0; index < source.length; index++) {
-      const character = source[index];
-      if (character === '"') {
-        if (quoted && source[index + 1] === '"') {
-          cell += '"';
-          index++;
-        } else {
-          quoted = !quoted;
-        }
-      } else if (!quoted && character === delimiter) {
-        row.push(cell);
-        cell = '';
-      } else if (!quoted && (character === '\n' || character === '\r')) {
-        if (character === '\r' && source[index + 1] === '\n') index++;
-        row.push(cell);
-        if (row.some(value => String(value).trim())) rows.push(row);
-        row = [];
-        cell = '';
-      } else {
-        cell += character;
-      }
-    }
-    if (quoted) throw new Error('The CSV file has an unclosed quoted field.');
-    row.push(cell);
-    if (row.some(value => String(value).trim())) rows.push(row);
-    return rows;
-  }
-
-  async parseXlsxFile(file) {
-    if (typeof DecompressionStream !== 'function' || typeof DOMParser !== 'function') {
-      throw new Error('Excel import needs a current Chrome or Edge browser. You can also save the spreadsheet as CSV.');
-    }
-
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    const endOfCentralDirectorySignature = 0x06054b50;
-    let endOffset = -1;
-    for (let offset = Math.max(0, bytes.length - 65557); offset <= bytes.length - 22; offset++) {
-      if (view.getUint32(offset, true) === endOfCentralDirectorySignature) endOffset = offset;
-    }
-    if (endOffset < 0) throw new Error('This is not a valid .xlsx workbook.');
-
-    const entryCount = view.getUint16(endOffset + 10, true);
-    let directoryOffset = view.getUint32(endOffset + 16, true);
-    const entries = new Map();
-    for (let index = 0; index < entryCount; index++) {
-      if (directoryOffset + 46 > bytes.length || view.getUint32(directoryOffset, true) !== 0x02014b50) {
-        throw new Error('The Excel workbook has an invalid ZIP directory.');
-      }
-      const flags = view.getUint16(directoryOffset + 8, true);
-      const method = view.getUint16(directoryOffset + 10, true);
-      const compressedSize = view.getUint32(directoryOffset + 20, true);
-      const uncompressedSize = view.getUint32(directoryOffset + 24, true);
-      const nameLength = view.getUint16(directoryOffset + 28, true);
-      const extraLength = view.getUint16(directoryOffset + 30, true);
-      const commentLength = view.getUint16(directoryOffset + 32, true);
-      const localOffset = view.getUint32(directoryOffset + 42, true);
-      const nameStart = directoryOffset + 46;
-      const name = new TextDecoder().decode(bytes.subarray(nameStart, nameStart + nameLength));
-      if (uncompressedSize > 20 * 1024 * 1024) throw new Error('An Excel worksheet is too large to import safely.');
-      entries.set(name, { flags, method, compressedSize, uncompressedSize, localOffset });
-      directoryOffset = nameStart + nameLength + extraLength + commentLength;
-    }
-
-    const readEntry = async name => {
-      const entry = entries.get(name);
-      if (!entry) return null;
-      if (entry.flags & 1) throw new Error('Password-protected Excel files are not supported.');
-      const local = entry.localOffset;
-      if (view.getUint32(local, true) !== 0x04034b50) throw new Error('The Excel workbook contains an invalid worksheet.');
-      const dataStart = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
-      const compressed = bytes.slice(dataStart, dataStart + entry.compressedSize);
-      let content;
-      if (entry.method === 0) {
-        content = compressed;
-      } else if (entry.method === 8) {
-        const stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-        const reader = stream.getReader();
-        const chunks = [];
-        let totalSize = 0;
-        while (true) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          totalSize += value.length;
-          if (totalSize > 20 * 1024 * 1024) {
-            await reader.cancel();
-            throw new Error('An Excel worksheet is too large to import safely.');
-          }
-          chunks.push(value);
-        }
-        content = new Uint8Array(totalSize);
-        let offset = 0;
-        chunks.forEach(chunk => {
-          content.set(chunk, offset);
-          offset += chunk.length;
-        });
-      } else {
-        throw new Error('This Excel workbook uses an unsupported compression format.');
-      }
-      if (content.length !== entry.uncompressedSize) throw new Error('An Excel worksheet could not be decompressed.');
-      return new DOMParser().parseFromString(new TextDecoder().decode(content), 'application/xml');
-    };
-
-    const workbook = await readEntry('xl/workbook.xml');
-    const relationships = await readEntry('xl/_rels/workbook.xml.rels');
-    if (!workbook || !relationships) throw new Error('The Excel workbook is missing its sheet information.');
-    const sheet = workbook.getElementsByTagNameNS('*', 'sheet')[0];
-    if (!sheet) throw new Error('The Excel workbook has no worksheets.');
-    const relationshipId = sheet.getAttribute('r:id') ||
-      sheet.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id');
-    const relation = [...relationships.getElementsByTagNameNS('*', 'Relationship')]
-      .find(item => item.getAttribute('Id') === relationshipId);
-    if (!relation) throw new Error('The first worksheet could not be located.');
-    const target = String(relation.getAttribute('Target') || '').replace(/\\/g, '/');
-    const worksheetPath = target.startsWith('/')
-      ? target.slice(1)
-      : target.startsWith('xl/')
-        ? target
-        : `xl/${target}`;
-    const worksheet = await readEntry(worksheetPath);
-    if (!worksheet) throw new Error('The first worksheet could not be read.');
-
-    const sharedStringsXml = await readEntry('xl/sharedStrings.xml');
-    const sharedStrings = sharedStringsXml
-      ? [...sharedStringsXml.getElementsByTagNameNS('*', 'si')].map(item =>
-        [...item.getElementsByTagNameNS('*', 't')].map(text => text.textContent || '').join(''))
-      : [];
-    const xmlRows = [...worksheet.getElementsByTagNameNS('*', 'row')];
-    return xmlRows.map(xmlRow => {
-      const values = [];
-      [...xmlRow.getElementsByTagNameNS('*', 'c')].forEach((cell, fallbackIndex) => {
-        const reference = cell.getAttribute('r') || '';
-        const letters = reference.match(/[A-Z]+/i)?.[0];
-        let column = fallbackIndex;
-        if (letters) {
-          column = 0;
-          for (const letter of letters.toUpperCase()) column = column * 26 + letter.charCodeAt(0) - 64;
-          column--;
-        }
-        const type = cell.getAttribute('t');
-        const valueElement = cell.getElementsByTagNameNS('*', 'v')[0];
-        let value = valueElement?.textContent || '';
-        if (type === 's') value = sharedStrings[Number(value)] ?? '';
-        if (type === 'inlineStr') {
-          value = [...cell.getElementsByTagNameNS('*', 't')].map(text => text.textContent || '').join('');
-        }
-        values[column] = value;
-      });
-      return values;
-    });
-  }
-
-  normalizeUploadedReadings(rows, fileName) {
-    if (!rows.length) return { readings: [], skipped: 0 };
-    const normalizeHeader = value => String(value ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
-    const headers = rows[0].map(normalizeHeader);
-    const findColumn = aliases => headers.findIndex(header => aliases.includes(header));
-    const temperatureIndex = findColumn(['temperature', 'temperaturec', 'temp', 'tempc', 'airtemperature', 'airtemperaturec', 'averagetemperaturec']);
-    const humidityIndex = findColumn(['humidity', 'humiditypercent', 'relativehumidity', 'relativehumiditypercent', 'rh', 'averagehumidity']);
-    const timestampIndex = findColumn(['timestamp', 'datetime', 'dateandtime', 'recordedat', 'date', 'readingdate']);
-    const timeIndex = findColumn(['time', 'readingtime']);
-    const locationIndex = findColumn(['location', 'site', 'campuslocation']);
-    const demoIndex = findColumn(['isdemo', 'demo', 'demodata', 'synthetic']);
-    if (temperatureIndex < 0 || humidityIndex < 0 || timestampIndex < 0) {
-      throw new Error('Required columns not found. Include timestamp (or date), temperature, and humidity.');
-    }
-
-    const parseMeasurement = value => {
-      if (typeof value === 'number') return value;
-      const text = String(value ?? '').trim().replace(/[^\d.,-]/g, '').replace(/\s/g, '');
-      const normalized = text.includes(',') && !text.includes('.')
-        ? text.replace(',', '.')
-        : text.replace(/,/g, '');
-      return normalized ? Number(normalized) : NaN;
-    };
-    const parseTimeParts = value => {
-      if (typeof value === 'number' && value >= 0 && value < 1) {
-        const seconds = Math.round(value * 86400);
-        return [Math.floor(seconds / 3600) % 24, Math.floor(seconds / 60) % 60, seconds % 60];
-      }
-      const match = String(value ?? '').trim().match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?$/i);
-      if (!match) return null;
-      let hour = Number(match[1]);
-      const meridiem = match[4]?.toUpperCase();
-      if (meridiem === 'PM' && hour < 12) hour += 12;
-      if (meridiem === 'AM' && hour === 12) hour = 0;
-      const minute = Number(match[2]);
-      const second = Number(match[3] || 0);
-      if (hour > 23 || minute > 59 || second > 59) return null;
-      return [hour, minute, second];
-    };
-    const parseTimestamp = (dateValue, timeValue) => {
-      if (dateValue instanceof Date) return Number.isFinite(dateValue.getTime()) ? dateValue.toISOString() : null;
-      if (typeof dateValue === 'number' || /^\d{4,6}(?:\.\d+)?$/.test(String(dateValue ?? '').trim())) {
-        const serial = Number(dateValue);
-        if (!Number.isFinite(serial) || serial < 1 || serial > 100000) return null;
-        const wholeDays = Math.floor(serial);
-        const fraction = serial - wholeDays;
-        const date = new Date(1899, 11, 30 + wholeDays);
-        const time = parseTimeParts(timeValue);
-        if (time) date.setHours(...time);
-        else date.setSeconds(Math.round(fraction * 86400));
-        return date.toISOString();
-      }
-      const dateText = String(dateValue ?? '').trim();
-      if (!dateText) return null;
-      let combined = dateText;
-      if (timeValue !== undefined && String(timeValue).trim()) {
-        if (typeof timeValue === 'number') {
-          const time = parseTimeParts(timeValue);
-          if (!time) return null;
-          const date = new Date(dateText);
-          if (!Number.isFinite(date.getTime())) return null;
-          date.setHours(...time);
-          return date.toISOString();
-        }
-        combined = `${dateText} ${String(timeValue).trim()}`;
-      }
-      const date = new Date(combined);
-      return Number.isFinite(date.getTime()) ? date.toISOString() : null;
-    };
-
-    const fallbackLocation = document.getElementById('location-select')?.value || 'Uploaded Data';
-    const fileKey = `${fileName}\n${JSON.stringify(rows)}`;
-    let hash = 2166136261;
-    for (let index = 0; index < fileKey.length; index++) {
-      hash = Math.imul(hash ^ fileKey.charCodeAt(index), 16777619);
-    }
-    const fileId = (hash >>> 0).toString(36);
-    const sourceFile = fileName.slice(0, 160);
-    const readings = [];
-    let skipped = 0;
-    rows.slice(1, 5001).forEach((row, rowIndex) => {
-      const temperature = parseMeasurement(row[temperatureIndex]);
-      const humidity = parseMeasurement(row[humidityIndex]);
-      const timestamp = parseTimestamp(row[timestampIndex], timeIndex >= 0 ? row[timeIndex] : undefined);
-      if (!Number.isFinite(temperature) || temperature < 0 || temperature > 60 ||
-          !Number.isFinite(humidity) || humidity < 0 || humidity > 100 || !timestamp) {
-        skipped++;
-        return;
-      }
-      const locationValue = locationIndex >= 0 ? String(row[locationIndex] ?? '').trim() : '';
-      const location = (locationValue || fallbackLocation).slice(0, 120);
-      const calibratedTemp = temperature + this.settings.tempOffset;
-      const calibratedHumidity = Math.max(0, Math.min(100, humidity + this.settings.humidityOffset));
-      const heatIndex = this.calculateHeatIndex(calibratedTemp, calibratedHumidity);
-      const quality = this.getQualityScore(calibratedTemp, calibratedHumidity);
-      const isDemo = demoIndex >= 0 && ['true', 'yes', '1', 'demo'].includes(String(row[demoIndex] ?? '').trim().toLowerCase());
-      readings.push({
-        id: `file-${fileId}-${rowIndex}`,
-        source: isDemo ? 'demo' : 'imported',
-        location,
-        temperature: parseFloat(calibratedTemp.toFixed(1)),
-        humidity: parseFloat(calibratedHumidity.toFixed(1)),
-        heatIndex: parseFloat(heatIndex.toFixed(2)),
-        status: this.getStatus(heatIndex),
-        quality: quality.label,
-        qualityClass: quality.class,
-        timestamp,
-        sourceFile,
-        isDemo
-      });
-    });
-    if (rows.length > 5001) skipped += rows.length - 5001;
-    return { readings, skipped };
-  }
-
-  buildForecastCsvFromReadings(readings) {
-    const candidates = (readings || []).filter(reading =>
-      reading.source !== 'demo' &&
-      !reading.isDemo &&
-      this.hasValidMeasurement(reading) &&
-      Number.isFinite(new Date(reading.timestamp).getTime()));
-    if (!candidates.length) throw new Error('No complete readings are available for the forecast.');
-
-    const sorted = [...candidates].sort((a, b) =>
-      new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
-    const location = String(sorted.find(reading => String(reading.location || '').trim())?.location || '')
-      .trim()
-      .slice(0, 160);
-    const pad = value => String(value).padStart(2, '0');
-    const cell = value => {
-      const text = String(value ?? '');
-      return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-    };
-    const lines = ['date,timestamp,device_id,location,temperature_c,relative_humidity_pct,heat_index_c'];
-    const seen = new Set();
-    sorted.forEach(reading => {
-      const date = new Date(reading.timestamp);
-      const dateText = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-      const timeText = `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
-      const key = `${dateText}\t${timeText}`;
-      if (seen.has(key)) return;
-      seen.add(key);
-      lines.push([
-        dateText,
-        timeText,
-        '1',
-        location,
-        Number(reading.temperature).toFixed(3),
-        Number(reading.humidity).toFixed(3),
-        Number(reading.heatIndex).toFixed(3)
-      ].map(cell).join(','));
-    });
-    return `${lines.join('\n')}\n`;
-  }
-
-  stopForecastRefreshPolling() {
-    if (this.forecastRefreshTimer) {
-      clearTimeout(this.forecastRefreshTimer);
-      this.forecastRefreshTimer = null;
-    }
-    this.forecastRefreshToken = (this.forecastRefreshToken || 0) + 1;
-  }
-
-  startForecastRefreshPolling(previousGeneratedAt) {
-    this.stopForecastRefreshPolling();
-    const token = this.forecastRefreshToken;
-    const deadline = Date.now() + 8 * 60 * 1000;
-    const previousTime = previousGeneratedAt instanceof Date
-      ? previousGeneratedAt.getTime()
-      : new Date(previousGeneratedAt || 0).getTime();
-    const setStatus = message => {
-      const status = document.getElementById('forecast-upload-status');
-      if (status) status.textContent = message;
-    };
-
-    const check = async () => {
-      if (token !== this.forecastRefreshToken) return;
-      try {
-        const fresh = await this.fetchPublishedForecast();
-        if (token !== this.forecastRefreshToken) return;
-        const generatedTime = fresh?.generatedAt instanceof Date
-          ? fresh.generatedAt.getTime()
-          : new Date(fresh?.generatedAt || 0).getTime();
-        const isNew = Number.isFinite(generatedTime) &&
-          (!Number.isFinite(previousTime) || generatedTime > previousTime || generatedTime !== previousTime);
-        if (fresh && isNew) {
-          this.publishedForecastCache = { at: Date.now(), value: fresh };
-          this.forecastComparisonCache = null;
-          this.forecastChartLoaded = false;
-          this.scheduleDashboardForecastRender();
-          if (this.currentTab === 'forecast') this.drawForecastChart();
-          setStatus('New 60-minute forecast published and loaded automatically.');
-          this.toast('The live forecast updated automatically.', 'success');
-          this.forecastRefreshTimer = null;
-          return;
-        }
-      } catch {
-        // A failed poll is normal while the Python job is still running.
-      }
-      if (token !== this.forecastRefreshToken) return;
-      if (Date.now() >= deadline) {
-        this.forecastRefreshTimer = null;
-        setStatus('The forecast is still running on GitHub. Refresh the app later to check it.');
-        return;
-      }
-      this.forecastRefreshTimer = setTimeout(check, 15000);
-    };
-
-    this.forecastRefreshTimer = setTimeout(check, 10000);
-  }
-
-  async publishForecastCsv(csvText) {
-    const status = document.getElementById('forecast-upload-status');
-    const setStatus = message => {
-      if (status) status.textContent = message;
-    };
-    if (typeof csvText !== 'string' || !csvText.trim()) {
-      throw new Error('No forecast data is available to upload.');
-    }
-    if (new TextEncoder().encode(csvText).byteLength > 2 * 1024 * 1024) {
-      throw new Error('The forecast CSV is larger than 2 MB.');
-    }
-
-    const config = window.SCHOOLHEAT_CLOUD;
-    if (!config?.forecastUploadWorkerUrl) {
-      throw new Error('The forecast upload Worker URL is not configured.');
-    }
-
-    setStatus('Uploading readings and regenerating the 60-minute forecast…');
-    const response = await fetch(config.forecastUploadWorkerUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/csv; charset=utf-8' },
-      body: csvText
-    });
-    let result;
-    try {
-      result = await response.json();
-    } catch {
-      throw new Error('The forecast upload Worker returned an invalid response.');
-    }
-    if (!response.ok) {
-      throw new Error(result.error || `Upload failed (HTTP ${response.status}).`);
-    }
-
-    const previousForecast = this.publishedForecastCache?.value ||
-      await this.fetchPublishedForecast().catch(() => null);
-    const previousGeneratedAt = previousForecast?.generatedAt || null;
-    this.publishedForecastCache = null;
-    this.forecastComparisonCache = null;
-    this.scheduleDashboardForecastRender?.();
-    const rows = Number.isFinite(result.rows) ? `${result.rows} rows` : 'the new readings';
-    setStatus(`Saved ${rows}. Checking for the new 60-minute forecast automatically…`);
-    this.startForecastRefreshPolling(previousGeneratedAt);
-    return result;
-  }
-
-  async uploadDataFile(file) {
-    const status = document.getElementById('forecast-upload-status');
-    const setStatus = message => {
-      if (status) status.textContent = message;
-    };
-    try {
-      setStatus('Reading the file, saving History, and preparing the forecast…');
-      const imported = await this.importReadingsFile(file, { silent: true });
-      const sourceReadings = imported.duplicate
-        ? this.readings.filter(reading =>
-          String(reading.sourceFile || '') === file.name &&
-          reading.source !== 'demo' &&
-          !reading.isDemo)
-        : imported.imported;
-      if (!sourceReadings.length) {
-        throw new Error('No saved readings were available to refresh the forecast.');
-      }
-
-      const csvText = this.buildForecastCsvFromReadings(sourceReadings);
-      const result = await this.publishForecastCsv(csvText);
-      const skipped = imported.skipped ? ` ${imported.skipped} invalid row(s) skipped.` : '';
-      const rows = Number.isFinite(result.rows) ? `${result.rows} rows` : 'the saved readings';
-      const historyNote = imported.duplicate
-        ? 'Readings were already in History'
-        : `History updated with ${imported.imported.length} reading(s)`;
-      setStatus(`${historyNote}. Checking for the new forecast from ${rows} automatically…${skipped}`);
-      this.toast('History updated. The live forecast will refresh automatically when it is ready.', 'success');
-    } catch (error) {
-      console.error('Could not upload SchoolHeat data file:', error);
-      setStatus(error.message || 'The data file could not be uploaded.');
-      this.toast(error.message || 'The data file could not be uploaded.', 'error');
-    }
-  }
-
   updateHeatGuidance(reading, freshness) {
     const card = document.getElementById('heat-guidance-card');
     const level = document.getElementById('heat-guidance-level');
@@ -1369,12 +761,6 @@ class SchoolHeatApp {
       if (this.currentTab === 'history') {
         this.drawTrendChart();
         this.drawDistributionChart();
-      }
-      if (this.currentTab === 'monitor') {
-        this.updateMonitorGauge();
-      }
-      if (this.currentTab === 'dashboard') {
-        this.drawGauge(this.readings[0]?.heatIndex || 0);
       }
     };
     window.addEventListener('resize', this._resizeHandler);
@@ -1469,48 +855,13 @@ class SchoolHeatApp {
       studyGroup.appendChild(option);
     });
     select.appendChild(studyGroup);
-    this.updateLocationPickerUI();
   }
 
   bindEvents() {
     const tempInput = document.getElementById('temp-input');
     const humInput = document.getElementById('humidity-input');
-    const handleMonitorInput = () => {
-      this.clearMonitorFormStatus();
-      this.updatePreview();
-    };
-    const handleMonitorEnter = event => {
-      if (event.key !== 'Enter') return;
-      event.preventDefault();
-      this.calculate();
-    };
-    if (tempInput) {
-      tempInput.addEventListener('input', handleMonitorInput);
-      tempInput.addEventListener('keydown', handleMonitorEnter);
-    }
-    if (humInput) {
-      humInput.addEventListener('input', handleMonitorInput);
-      humInput.addEventListener('keydown', handleMonitorEnter);
-    }
-    document.getElementById('choose-location-on-map')?.addEventListener('click', () => this.openMapLocationPicker());
-    document.getElementById('map-pick-cancel')?.addEventListener('click', () => this.cancelMapLocationPicker());
-    document.getElementById('location-select')?.addEventListener('change', () => {
-      this.clearMonitorFormStatus();
-      this.updateLocationPickerUI();
-    });
-    const historyUploadButton = document.getElementById('history-upload-button');
-    const historyUploadInput = document.getElementById('history-file-input');
-    historyUploadButton?.addEventListener('click', () => historyUploadInput?.click());
-    historyUploadInput?.addEventListener('change', async () => {
-      const file = historyUploadInput.files?.[0];
-      if (!file) return;
-      try {
-        await this.uploadDataFile(file);
-      } finally {
-        historyUploadInput.value = '';
-      }
-    });
-
+    if (tempInput) tempInput.addEventListener('input', () => this.updatePreview());
+    if (humInput) humInput.addEventListener('input', () => this.updatePreview());
     document.getElementById('history-list')?.addEventListener('click', event => {
       const pageButton = event.target.closest('[data-history-page]');
       if (pageButton) {
@@ -1536,7 +887,6 @@ class SchoolHeatApp {
         this.askKnowledgeAssistant();
       });
     });
-    this.bindLocalContactEvents();
     document.addEventListener('keydown', (e) => {
       if (e.target instanceof HTMLElement &&
           (e.target.matches('input, select, textarea') || e.target.isContentEditable)) return;
@@ -1562,218 +912,6 @@ class SchoolHeatApp {
       '"': '&quot;',
       "'": '&#39;'
     })[character]);
-  }
-
-  getLocalContactTelHref(value) {
-    const number = String(value ?? '').trim();
-    const digits = number.replace(/\D/g, '');
-    if (digits.length < 5 || digits.length > 15) return '';
-    return `tel:${number.startsWith('+') ? '+' : ''}${digits}`;
-  }
-
-  createLocalContactId() {
-    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-      return crypto.randomUUID();
-    }
-    return `lc_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
-  }
-
-  normalizeLocalContact(value) {
-    if (!value || typeof value !== 'object') return null;
-    const role = String(value.role ?? '').trim().replace(/\s+/g, ' ').slice(0, 80);
-    const number = String(value.number ?? '').trim().slice(0, 40);
-    if (!role || !this.getLocalContactTelHref(number)) return null;
-    const rawId = typeof value.id === 'string' ? value.id : '';
-    const id = /^[A-Za-z0-9_-]{1,80}$/.test(rawId) ? rawId : this.createLocalContactId();
-    return { id, role, number };
-  }
-
-  readLocalContacts() {
-    try {
-      const stored = JSON.parse(localStorage.getItem(LOCAL_CONTACTS_STORAGE_KEY) || '[]');
-      if (!Array.isArray(stored)) return [];
-      return stored
-        .map(item => this.normalizeLocalContact(item))
-        .filter(Boolean)
-        .slice(0, LOCAL_CONTACTS_MAX_ITEMS);
-    } catch (error) {
-      console.error('Could not read local contacts:', error);
-      try {
-        localStorage.removeItem(LOCAL_CONTACTS_STORAGE_KEY);
-      } catch (removeError) {
-        console.error('Could not clear invalid local contacts:', removeError);
-      }
-      return [];
-    }
-  }
-
-  saveLocalContacts(contacts) {
-    const normalized = (Array.isArray(contacts) ? contacts : [])
-      .map(item => this.normalizeLocalContact(item))
-      .filter(Boolean)
-      .slice(0, LOCAL_CONTACTS_MAX_ITEMS);
-    localStorage.setItem(LOCAL_CONTACTS_STORAGE_KEY, JSON.stringify(normalized));
-    return normalized;
-  }
-
-  bindLocalContactEvents() {
-    document.getElementById('local-contact-form')?.addEventListener('submit', event => {
-      event.preventDefault();
-      this.submitLocalContactForm();
-    });
-    document.getElementById('local-contact-cancel')?.addEventListener('click', () => {
-      this.resetLocalContactForm();
-      this.renderLocalContacts();
-    });
-    document.getElementById('local-contacts-list')?.addEventListener('click', event => {
-      const editButton = event.target.closest('[data-edit-contact]');
-      if (editButton) {
-        this.startLocalContactEdit(editButton.dataset.editContact);
-        return;
-      }
-      const deleteButton = event.target.closest('[data-delete-contact]');
-      if (deleteButton) this.deleteLocalContact(deleteButton.dataset.deleteContact);
-    });
-  }
-
-  updateLocalContactFormMode() {
-    const submit = document.getElementById('local-contact-submit');
-    const cancel = document.getElementById('local-contact-cancel');
-    if (submit) submit.textContent = this.translateText(this.editingLocalContactId ? 'Save changes' : 'Add contact');
-    if (cancel) cancel.hidden = !this.editingLocalContactId;
-  }
-
-  resetLocalContactForm() {
-    const roleInput = document.getElementById('local-contact-role');
-    const numberInput = document.getElementById('local-contact-number');
-    if (roleInput) roleInput.value = '';
-    if (numberInput) numberInput.value = '';
-    this.editingLocalContactId = null;
-    this.updateLocalContactFormMode();
-  }
-
-  submitLocalContactForm() {
-    const roleInput = document.getElementById('local-contact-role');
-    const numberInput = document.getElementById('local-contact-number');
-    if (!roleInput || !numberInput) return;
-    const role = roleInput.value.trim().replace(/\s+/g, ' ').slice(0, 80);
-    const number = numberInput.value.trim().slice(0, 40);
-    if (!role || !this.getLocalContactTelHref(number)) {
-      this.toast('Enter a role and a valid phone number.', 'error');
-      return;
-    }
-
-    const contacts = this.readLocalContacts();
-    const wasEditing = Boolean(this.editingLocalContactId);
-    if (wasEditing) {
-      const index = contacts.findIndex(contact => contact.id === this.editingLocalContactId);
-      if (index === -1) {
-        this.toast('Local contacts could not be saved on this device.', 'error');
-        this.resetLocalContactForm();
-        this.renderLocalContacts();
-        return;
-      }
-      contacts[index] = { ...contacts[index], role, number };
-    } else {
-      if (contacts.length >= LOCAL_CONTACTS_MAX_ITEMS) {
-        this.toast('This device can store up to 50 local contacts.', 'warning');
-        return;
-      }
-      contacts.unshift({ id: this.createLocalContactId(), role, number });
-    }
-
-    try {
-      this.saveLocalContacts(contacts);
-    } catch (error) {
-      console.error('Could not save local contacts:', error);
-      this.toast('Local contacts could not be saved on this device.', 'error');
-      return;
-    }
-    this.resetLocalContactForm();
-    this.renderLocalContacts();
-    this.toast(wasEditing ? 'Local contact updated.' : 'Local contact added.', 'success');
-  }
-
-  startLocalContactEdit(id) {
-    const contact = this.readLocalContacts().find(item => item.id === id);
-    if (!contact) return;
-    const roleInput = document.getElementById('local-contact-role');
-    const numberInput = document.getElementById('local-contact-number');
-    if (roleInput) roleInput.value = contact.role;
-    if (numberInput) numberInput.value = contact.number;
-    this.editingLocalContactId = contact.id;
-    this.updateLocalContactFormMode();
-    this.renderLocalContacts();
-    roleInput?.focus();
-  }
-
-  deleteLocalContact(id) {
-    const contacts = this.readLocalContacts();
-    if (!contacts.some(contact => contact.id === id)) return;
-    try {
-      this.saveLocalContacts(contacts.filter(contact => contact.id !== id));
-    } catch (error) {
-      console.error('Could not delete local contact:', error);
-      this.toast('Local contacts could not be saved on this device.', 'error');
-      return;
-    }
-    if (this.editingLocalContactId === id) this.resetLocalContactForm();
-    this.renderLocalContacts();
-    this.toast('Local contact removed.', 'success');
-  }
-
-  renderLocalContacts() {
-    const list = document.getElementById('local-contacts-list');
-    const empty = document.getElementById('local-contacts-empty');
-    if (!list || !empty) return;
-    const contacts = this.readLocalContacts();
-    empty.hidden = contacts.length > 0;
-    list.hidden = contacts.length === 0;
-    list.replaceChildren();
-
-    contacts.forEach(contact => {
-      const tel = this.getLocalContactTelHref(contact.number);
-      if (!tel) return;
-      const item = document.createElement('li');
-      item.className = 'local-contact-item';
-      if (contact.id === this.editingLocalContactId) item.classList.add('editing');
-      item.dataset.contactId = contact.id;
-
-      const main = document.createElement('div');
-      main.className = 'local-contact-main';
-      const role = document.createElement('span');
-      role.className = 'local-contact-role';
-      role.textContent = contact.role;
-      const number = document.createElement('a');
-      number.className = 'local-contact-number';
-      number.href = tel;
-      number.textContent = contact.number;
-      main.append(role, number);
-
-      const controls = document.createElement('div');
-      controls.className = 'local-contact-controls';
-      const call = document.createElement('a');
-      call.className = 'local-contact-call';
-      call.href = tel;
-      call.textContent = this.translateText('Call');
-      call.setAttribute('aria-label', `${this.translateText('Call')} ${contact.role}`);
-      const edit = document.createElement('button');
-      edit.type = 'button';
-      edit.className = 'local-contact-edit';
-      edit.dataset.editContact = contact.id;
-      edit.textContent = this.translateText('Edit');
-      edit.setAttribute('aria-label', `${this.translateText('Edit')} ${contact.role}`);
-      const remove = document.createElement('button');
-      remove.type = 'button';
-      remove.className = 'local-contact-delete';
-      remove.dataset.deleteContact = contact.id;
-      remove.textContent = this.translateText('Delete');
-      remove.setAttribute('aria-label', `${this.translateText('Delete')} ${contact.role}`);
-      controls.append(call, edit, remove);
-
-      item.append(main, controls);
-      list.appendChild(item);
-    });
   }
 
   bindSettingsEvents() {
@@ -1816,20 +954,6 @@ class SchoolHeatApp {
       this.applyLanguage(languageSelect.value);
       this.saveSettings();
     });
-    const textSizeRange = document.getElementById('setting-text-size-range');
-    const textSizeNumber = document.getElementById('setting-text-size-value');
-    const applyTextSizeInput = value => {
-      const percent = normalizeTextSize(value);
-      if (textSizeRange) textSizeRange.value = percent;
-      if (textSizeNumber) textSizeNumber.value = percent;
-      const output = document.getElementById('setting-text-size-output');
-      if (output) output.textContent = `${percent}%`;
-      this.settings.textSize = percent;
-      this.applyTextSize();
-      this.saveSettings(false);
-    };
-    if (textSizeRange) textSizeRange.addEventListener('input', () => applyTextSizeInput(textSizeRange.value));
-    if (textSizeNumber) textSizeNumber.addEventListener('change', () => applyTextSizeInput(textSizeNumber.value));
     if (colorModeSelect) colorModeSelect.addEventListener('change', () => {
       this.settings.colorMode = colorModeSelect.value;
       this.applyTheme();
@@ -1915,10 +1039,7 @@ class SchoolHeatApp {
     }
 
     const heatIndexC = (heatIndexF - 32) * 5 / 9;
-    // The NWS regression is not valid beyond its chart range; cap the feels-like value
-    // at the extreme-danger ceiling instead of showing impossible 90°C+ readings.
-    const cappedHeatIndexC = Math.min(54, heatIndexC);
-    return Math.max(T, cappedHeatIndexC);
+    return Math.max(T, heatIndexC);
   }
 
   getStatus(hi) {
@@ -1969,36 +1090,16 @@ class SchoolHeatApp {
 
   calculate() {
     const loc = document.getElementById('location-select')?.value;
-    const tempInput = document.getElementById('temp-input');
-    const humInput = document.getElementById('humidity-input');
-    const temp = parseFloat(tempInput?.value);
-    const hum = parseFloat(humInput?.value);
-    if (!loc) {
-      this.setMonitorFormStatus('Choose a location first.', 'warning');
-      document.getElementById('choose-location-on-map')?.focus();
+    const temp = parseFloat(document.getElementById('temp-input')?.value);
+    const hum = parseFloat(document.getElementById('humidity-input')?.value);
+    if (!loc || isNaN(temp) || isNaN(hum)) {
+      this.toast('Please fill in all fields', 'warning');
       return;
     }
-    if (isNaN(temp)) {
-      this.setMonitorFormStatus('Enter a temperature from 0 to 60°C.', 'warning');
-      tempInput?.focus();
+    if (temp < 0 || temp > 60 || hum < 0 || hum > 100) {
+      this.toast('Temperature or humidity out of range', 'error');
       return;
     }
-    if (isNaN(hum)) {
-      this.setMonitorFormStatus('Enter humidity from 0 to 100%.', 'warning');
-      humInput?.focus();
-      return;
-    }
-    if (temp < 0 || temp > 60) {
-      this.setMonitorFormStatus('Temperature must be from 0 to 60°C.', 'warning');
-      tempInput?.focus();
-      return;
-    }
-    if (hum < 0 || hum > 100) {
-      this.setMonitorFormStatus('Humidity must be from 0 to 100%.', 'warning');
-      humInput?.focus();
-      return;
-    }
-    this.clearMonitorFormStatus();
     const calibratedTemp = temp + this.settings.tempOffset;
     const calibratedHum = Math.max(0, Math.min(100, hum + this.settings.humidityOffset));
     const hi = this.calculateHeatIndex(calibratedTemp, calibratedHum);
@@ -2023,15 +1124,12 @@ class SchoolHeatApp {
     this.renderMap();
     this.checkAlerts();
     this.toast(`Saved: ${loc} — ${hi.toFixed(1)}°C (${STATUS_LABELS[status]})`, 'success');
-    this.setMonitorFormStatus('Saved. You can add another reading.', 'success');
     if (this.currentTab === 'forecast') this.drawForecastChart();
-    if (tempInput) tempInput.value = '';
-    if (humInput) humInput.value = '';
-    const previewCard = document.getElementById('preview-card');
-    if (previewCard) previewCard.style.display = 'none';
+    document.getElementById('temp-input').value = '';
+    document.getElementById('humidity-input').value = '';
+    document.getElementById('preview-card').style.display = 'none';
     this.updateRecentLocations();
     this.updateMonitorGauge();
-    tempInput?.focus();
   }
 
   updateRecentLocations() {
@@ -2060,81 +1158,8 @@ class SchoolHeatApp {
     const select = document.getElementById('location-select');
     if (select) {
       select.value = loc;
-      this.clearMonitorFormStatus();
-      this.updateLocationPickerUI();
       if (showToast) this.toast(`Selected: ${loc}`, 'info');
     }
-  }
-
-  setMonitorFormStatus(messageKey, type = 'info') {
-    const status = document.getElementById('monitor-form-status');
-    if (!status) return;
-    this.monitorFormStatusKey = messageKey;
-    status.textContent = this.translateText(messageKey);
-    status.className = `form-status ${type}`;
-    status.hidden = false;
-  }
-
-  clearMonitorFormStatus() {
-    const status = document.getElementById('monitor-form-status');
-    if (!status) return;
-    this.monitorFormStatusKey = null;
-    status.textContent = '';
-    status.className = 'form-status';
-    status.hidden = true;
-  }
-
-  applyMonitorFormStatus() {
-    if (!this.monitorFormStatusKey) return;
-    const status = document.getElementById('monitor-form-status');
-    if (status) status.textContent = this.translateText(this.monitorFormStatusKey);
-  }
-
-  updateLocationPickerUI() {
-    const select = document.getElementById('location-select');
-    if (!select) return;
-    const button = document.getElementById('choose-location-on-map');
-    if (button) button.textContent = this.translateText(select.value ? 'Change on map' : 'Choose on map');
-    this.syncSelectedMapPin();
-  }
-
-  syncSelectedMapPin() {
-    const loc = document.getElementById('location-select')?.value;
-    document.querySelectorAll('#map-pins .map-pin').forEach(pin => {
-      pin.classList.toggle('selected', Boolean(loc) && pin.dataset.loc === loc);
-    });
-  }
-
-  openMapLocationPicker() {
-    this.mapLocationPickMode = true;
-    this.switchTab('map');
-    this.syncMapLocationPickerUI();
-  }
-
-  syncMapLocationPickerUI() {
-    const banner = document.getElementById('map-pick-banner');
-    if (!banner) return;
-    if (this.mapLocationPickMode) banner.removeAttribute('hidden');
-    else banner.setAttribute('hidden', '');
-    document.getElementById('map-wrap')?.classList.toggle('map-picking', this.mapLocationPickMode);
-  }
-
-  clearMapLocationPicker() {
-    this.mapLocationPickMode = false;
-    this.syncMapLocationPickerUI();
-  }
-
-  cancelMapLocationPicker(returnToMonitor = true) {
-    this.clearMapLocationPicker();
-    if (returnToMonitor) this.switchTab('monitor');
-  }
-
-  finishMapLocationPicker(loc) {
-    this.selectLocation(loc, false);
-    this.clearMapLocationPicker();
-    this.switchTab('monitor');
-    this.toast(`Selected: ${loc}`, 'info');
-    document.getElementById('temp-input')?.focus();
   }
 
   checkAlerts() {
@@ -2475,7 +1500,7 @@ class SchoolHeatApp {
 
   cancelPendingSmsQueue() {
     if (this.smsSendInProgress) {
-      this.toast('An SMS attempt is already in progress and cannot be cancelled. Check the SMS provider message logs before trying again.', 'warning');
+      this.toast('An SMS attempt is already in progress and cannot be cancelled. Check SMS.to message activity before trying again.', 'warning');
       return;
     }
 
@@ -2496,7 +1521,7 @@ class SchoolHeatApp {
     const alertLabel = `${alertCount} queued SMS alert${alertCount === 1 ? '' : 's'}`;
     if (!confirm(`Cancel ${alertLabel} on this device? Saved recipient numbers and SMS settings will stay unchanged.`)) return;
     if (this.smsSendInProgress) {
-      this.toast('An SMS attempt started before the queue could be cancelled. Check the SMS provider message logs before trying again.', 'warning');
+      this.toast('An SMS attempt started before the queue could be cancelled. Check SMS.to message activity before trying again.', 'warning');
       return;
     }
 
@@ -2576,7 +1601,7 @@ class SchoolHeatApp {
       }
       if (response.status === 409) {
         const remaining = this.removeQueuedSmsItem(item.id);
-        this.toast(`${result.error || 'The SMS provider returned an unclear result.'} This alert will not be retried automatically.`, 'warning');
+        this.toast(`${result.error || 'SMS.to returned an unclear result.'} This alert will not be retried automatically.`, 'warning');
         if (remaining) this.scheduleSmsRetry();
         return;
       }
@@ -2591,9 +1616,9 @@ class SchoolHeatApp {
       const sent = Number(result.sent) || 0;
       const failed = Number(result.failed) || 0;
       if (sent) {
-        this.toast(`SMS provider queued SMS for ${sent} recipient${sent === 1 ? '' : 's'}${failed ? `; ${failed} failed` : ''}. Check the provider message logs for delivery status.`, failed ? 'warning' : 'success');
+        this.toast(`SMS.to queued SMS for ${sent} recipient${sent === 1 ? '' : 's'}${failed ? `; ${failed} failed` : ''}. Check SMS.to message activity for delivery status.`, failed ? 'warning' : 'success');
       } else {
-        this.toast('SMS was not accepted by the SMS provider.', 'warning');
+        this.toast('SMS was not accepted by SMS.to.', 'warning');
       }
       if (remaining) this.scheduleSmsRetry();
     } catch (error) {
@@ -3467,9 +2492,9 @@ class SchoolHeatApp {
       ctx.beginPath();
       ctx.arc(centerX, centerY, radius, seg.start, seg.end);
       ctx.strokeStyle = seg.color;
-      ctx.lineWidth = lineWidth * 0.55;
+      ctx.lineWidth = lineWidth * 0.45;
       ctx.lineCap = 'round';
-      ctx.globalAlpha = 0.4;
+      ctx.globalAlpha = 0.3;
       ctx.stroke();
       ctx.globalAlpha = 1;
     });
@@ -3568,18 +2593,6 @@ class SchoolHeatApp {
           ? 'mapped pin has a saved reading, including demo data. Pins without readings remain unclassified.'
           : 'mapped pins have saved readings, including demo data. Pins without readings remain unclassified.')}`
         : this.translateText('No saved readings are available for any mapped pin yet.');
-    }
-
-    const dashboardPins = document.getElementById('dashboard-map-pins');
-    if (dashboardPins) {
-      dashboardPins.innerHTML = CAMPUS_IMAGE_PINS.map(pin => {
-        const loc = LOCATIONS[pin.number - 1];
-        if (!loc) return '';
-        const reading = latestByLoc.get(loc.name);
-        const heatIndex = Number(reading?.heatIndex);
-        const status = reading && this.hasValidMeasurement(reading) ? this.getStatus(heatIndex) : 'nodata';
-        return `<span class="dashboard-map-pin ${status}" style="left:${pin.x}%;top:${pin.y}%"></span>`;
-      }).join('');
     }
 
     const coverageCount = document.getElementById('dashboard-coverage-count');
@@ -3766,41 +2779,40 @@ class SchoolHeatApp {
       if (actionLabel) actionLabel.textContent = this.translateText(label);
       if (action) action.onclick = () => this.switchTab(tab);
     };
-    const showEmpty = (title, detail, ariaLabel) => {
+
+    const historyData = this.getMinuteForecastHistory();
+    const current = historyData.history[historyData.history.length - 1];
+    const now = Date.now();
+    if (current) {
+      const forecastAge = now - current.minute * 60000;
+      if (!Number.isFinite(forecastAge) ||
+        forecastAge > STALE_READING_AFTER_MS ||
+        forecastAge < -2 * 60000 ||
+        (current.minute + 30) * 60000 <= now) {
+        empty.hidden = false;
+        content.hidden = true;
+        if (emptyTitle) emptyTitle.textContent = this.translateText('No recent sensor reading');
+        if (emptyDetail) {
+          emptyDetail.textContent = this.translateText('The last real reading is too old. Sync the sensor for a new forecast.');
+        }
+        setAction('Open Sensor Monitor', 'monitor');
+        canvas.setAttribute('aria-label', 'A forecast is unavailable because there is no recent sensor reading.');
+        return;
+      }
+    }
+
+    const forecast = await this.buildForecastComparison(historyData);
+    if (this.currentTab !== 'dashboard') return;
+    const best = forecast ? this.getBestForecastModel(forecast) : null;
+    if (!forecast || !best?.result || !Number.isFinite(best.result.value)) {
       empty.hidden = false;
       content.hidden = true;
-      if (emptyTitle) emptyTitle.textContent = this.translateText(title);
-      if (emptyDetail) emptyDetail.textContent = this.translateText(detail);
+      if (emptyTitle) emptyTitle.textContent = this.translateText('Forecast unavailable');
+      if (emptyDetail) {
+        emptyDetail.textContent = this.translateText('At least 12 complete same-location examples from non-demo readings are needed. No prediction is shown until the data supports one.');
+      }
       setAction('View forecast details', 'forecast');
-      canvas.setAttribute('aria-label', ariaLabel);
-    };
-
-    const forecast = await this.buildForecastComparison();
-    if (this.currentTab !== 'dashboard') return;
-    if (!forecast) {
-      showEmpty(
-        'Forecast unavailable',
-        'The published 60-minute forecast could not be loaded. Open the Forecast tab for details.',
-        'A forecast is unavailable because the published forecast file could not be loaded.'
-      );
-      return;
-    }
-    if (forecast.pending) {
-      showEmpty(
-        'Forecast not generated',
-        forecast.message || 'The scheduled Python forecast has not run yet.',
-        'The scheduled Python forecast has not been generated yet.'
-      );
-      return;
-    }
-
-    const best = this.getBestForecastModel(forecast);
-    if (!best?.result || !Number.isFinite(best.result.value)) {
-      showEmpty(
-        'Forecast unavailable',
-        'The published forecast does not contain a usable 60-minute prediction.',
-        'The published forecast does not contain a usable prediction.'
-      );
+      canvas.setAttribute('aria-label', 'Forecast unavailable because there is not enough eligible data.');
       return;
     }
 
@@ -3818,14 +2830,9 @@ class SchoolHeatApp {
       statusElement.className = `status-pill ${status || 'nodata'}`;
     }
     if (model) {
-      const score = best.metric && Number.isFinite(best.metric.rmse)
-        ? ` · RMSE ${best.metric.rmse.toFixed(1)}°C · MAPE ${Number.isFinite(best.metric.mape) ? `${best.metric.mape.toFixed(1)}%` : 'n/a'}`
-        : '';
-      const provisional = !best.metric || best.metric.samples < FORECAST_MIN_HOLDOUTS
-        ? ' · provisional'
-        : '';
-      const dataDate = forecast.dataEnd ? ` · data through ${this.formatDate(forecast.dataEnd.toISOString())}` : '';
-      model.textContent = `${best.label}${score}${provisional}${dataDate}`;
+      model.textContent = best.metric
+        ? `${best.label} · RMSE ${best.metric.rmse.toFixed(1)}°C`
+        : `${best.label} · no validation score`;
     }
     if (time) time.textContent = `For ${this.formatTime(forecast.date.toISOString())}`;
 
@@ -3859,8 +2866,8 @@ class SchoolHeatApp {
     const minimum = Math.min(...values) - 1;
     const maximum = Math.max(...values) + 1;
     const valueRange = Math.max(maximum - minimum, 2);
-    const firstMinute = forecast.current.minute - FORECAST_HORIZON_MINUTES;
-    const x = minute => padding.left + ((minute - firstMinute) / (FORECAST_HORIZON_MINUTES * 2)) * chartWidth;
+    const firstMinute = forecast.current.minute - 30;
+    const x = minute => padding.left + ((minute - firstMinute) / 60) * chartWidth;
     const y = value => padding.top + ((maximum - value) / valueRange) * chartHeight;
 
     context.clearRect(0, 0, width, height);
@@ -3897,7 +2904,7 @@ class SchoolHeatApp {
     context.beginPath();
     context.setLineDash([5, 4]);
     context.moveTo(x(currentPoint.minute), y(currentPoint.value));
-    context.lineTo(x(forecast.current.minute + FORECAST_HORIZON_MINUTES), y(prediction.value));
+    context.lineTo(x(forecast.current.minute + 30), y(prediction.value));
     context.strokeStyle = predictionColor;
     context.lineWidth = 2.5;
     context.stroke();
@@ -3905,7 +2912,7 @@ class SchoolHeatApp {
 
     [
       { minute: currentPoint.minute, value: currentPoint.value, color: chartLine },
-      { minute: forecast.current.minute + FORECAST_HORIZON_MINUTES, value: prediction.value, color: predictionColor }
+      { minute: forecast.current.minute + 30, value: prediction.value, color: predictionColor }
     ].forEach(point => {
       context.beginPath();
       context.arc(x(point.minute), y(point.value), 3.5, 0, Math.PI * 2);
@@ -3916,12 +2923,12 @@ class SchoolHeatApp {
     context.textAlign = 'center';
     context.textBaseline = 'top';
     context.fillStyle = chartLabel;
-    context.fillText(`−${FORECAST_HORIZON_MINUTES} min`, padding.left, height - 15);
+    context.fillText('−30 min', padding.left, height - 15);
     context.fillText('Now', x(forecast.current.minute), height - 15);
-    context.fillText(`+${FORECAST_HORIZON_MINUTES} min`, width - padding.right, height - 15);
+    context.fillText('+30 min', width - padding.right, height - 15);
     canvas.setAttribute(
       'aria-label',
-      `Recorded Heat Index is ${forecast.current.value.toFixed(1)} degrees Celsius at ${forecast.location}; the ${FORECAST_HORIZON_MINUTES}-minute forecast for ${this.formatTime(forecast.date.toISOString())} is ${prediction.value.toFixed(1)} degrees Celsius. ${forecast.dataEnd ? `Based on data through ${this.formatDate(forecast.dataEnd.toISOString())}.` : ''}`
+      `Recorded Heat Index is ${forecast.current.value.toFixed(1)} degrees Celsius at ${forecast.location}; the forecast for ${this.formatTime(forecast.date.toISOString())} is ${prediction.value.toFixed(1)} degrees Celsius.`
     );
   }
 
@@ -3987,9 +2994,9 @@ class SchoolHeatApp {
         startAngle + (seg.end / maxVal) * sweep
       );
       ctx.strokeStyle = seg.color;
-      ctx.lineWidth = lineWidth * 0.58;
+      ctx.lineWidth = lineWidth * 0.5;
       ctx.lineCap = 'round';
-      ctx.globalAlpha = 0.32;
+      ctx.globalAlpha = 0.2;
       ctx.stroke();
       ctx.globalAlpha = 1;
     });
@@ -4137,7 +3144,6 @@ class SchoolHeatApp {
       `).join('')}${pagination}`;
     }
 
-    this.renderLocationTrends();
     if (updateCharts) {
       this.drawDistributionChart();
       if (this.currentTab === 'history') {
@@ -4145,109 +3151,6 @@ class SchoolHeatApp {
         this.drawTrendChart();
       }
     }
-  }
-
-  renderLocationTrends() {
-    const grid = document.getElementById('location-trend-grid');
-    if (!grid) return;
-
-    const groups = new Map();
-    for (const reading of this.readings) {
-      const location = String(reading.location || '').trim();
-      const value = Number(reading.heatIndex);
-      const time = new Date(reading.timestamp).getTime();
-      if (!location || !Number.isFinite(value) || !Number.isFinite(time)) continue;
-      const savedStatus = String(reading.status || '');
-      const status = STATUS_LABELS[savedStatus] ? savedStatus : this.getStatus(value);
-      if (!groups.has(location)) groups.set(location, []);
-      groups.get(location).push({ time, value, status, timestamp: reading.timestamp });
-    }
-
-    const summaries = Array.from(groups, ([location, entries]) => {
-      const ordered = entries.slice().sort((a, b) => a.time - b.time);
-      const peak = ordered.reduce((best, entry) => (!best || entry.value > best.value ? entry : best), null);
-      return { location, entries: ordered, peak };
-    }).sort((a, b) => b.peak.value - a.peak.value);
-
-    if (!summaries.length) {
-      grid.innerHTML = `<p class="location-trend-empty">${this.translateText('No saved readings yet')}</p>`;
-      return;
-    }
-
-    let minVal = 20;
-    let maxVal = 45;
-    summaries.forEach(summary => summary.entries.forEach(entry => {
-      minVal = Math.min(minVal, entry.value);
-      maxVal = Math.max(maxVal, entry.value);
-    }));
-    const span = maxVal - minVal || 1;
-    const tapBarLabel = this.translateText('Tap a bar');
-    const selectedLabel = this.translateText('Selected reading:');
-    const oldestLabel = this.translateText('Oldest');
-    const newestLabel = this.translateText('Newest');
-
-    grid.innerHTML = summaries.map(summary => {
-      const bars = summary.entries.map(entry => {
-        const barHeight = Math.max(3, ((entry.value - minVal) / span) * 100);
-        const isPeak = entry === summary.peak;
-        const statusLabel = this.translateText(STATUS_LABELS[entry.status]);
-        const label = `${this.formatTime(entry.timestamp)} · ${entry.value.toFixed(1)}°C · ${statusLabel}`;
-        const safeLabel = this.escapeHTML(label);
-        return `
-          <button type="button" class="location-trend-bar-button" data-label="${safeLabel}" aria-label="${safeLabel}" title="${safeLabel}" aria-pressed="false">
-            <span class="location-trend-bar ${entry.status}${isPeak ? ' peak' : ''}" style="height:${barHeight.toFixed(1)}%"></span>
-          </button>`;
-      }).join('');
-      const safeLocation = this.escapeHTML(summary.location);
-      const statusLabel = this.translateText(STATUS_LABELS[summary.peak.status]);
-      const peakLabel = this.translateText('Highest heat index');
-      const aria = this.escapeHTML(`${summary.location}: heat index bar graph. ${peakLabel} ${summary.peak.value.toFixed(1)}°C, ${statusLabel}.`);
-      return `
-        <article class="location-trend-item" aria-label="${aria}">
-          <div class="location-trend-top">
-            <div class="location-trend-name" title="${safeLocation}">${safeLocation}</div>
-            <div class="location-trend-value ${summary.peak.status}">
-              <span>${peakLabel}</span>
-              <strong>${summary.peak.value.toFixed(1)}°C</strong>
-            </div>
-          </div>
-          <div class="location-trend-bars" role="group" aria-label="${aria}">${bars}</div>
-          <div class="location-trend-axis"><span>${oldestLabel}</span><span>${newestLabel}</span></div>
-          <div class="location-trend-detail" aria-live="polite" hidden></div>
-          <div class="location-trend-foot">
-            <span class="location-trend-hint">${tapBarLabel}</span>
-            <span class="location-trend-status ${summary.peak.status}">${statusLabel}</span>
-          </div>
-        </article>`;
-    }).join('');
-  }
-
-  setupLocationTrendEvents() {
-    const grid = document.getElementById('location-trend-grid');
-    if (!grid || this.locationTrendEventsBound) return;
-    this.locationTrendEventsBound = true;
-    grid.addEventListener('click', event => {
-      const button = event.target.closest?.('.location-trend-bar-button');
-      if (!button) return;
-      const card = button.closest('.location-trend-item');
-      const detail = card?.querySelector('.location-trend-detail');
-      if (!detail) return;
-      const wasActive = button.classList.contains('active');
-      card.querySelectorAll('.location-trend-bar-button').forEach(item => {
-        item.classList.remove('active');
-        item.setAttribute('aria-pressed', 'false');
-      });
-      if (wasActive) {
-        detail.textContent = '';
-        detail.hidden = true;
-        return;
-      }
-      button.classList.add('active');
-      button.setAttribute('aria-pressed', 'true');
-      const selectedLabel = this.translateText('Selected reading:');
-      detail.textContent = `${selectedLabel} ${button.dataset.label || ''}`.trim();
-      detail.hidden = false;
-    });
   }
 
   getLocalDateKey(value) {
@@ -4335,23 +3238,15 @@ class SchoolHeatApp {
     if (query.includes('forecast') || query.includes('prediction')) {
       const result = await this.buildForecastComparison();
       if (!result) {
-        return 'No forecast is available. The published 60-minute Python forecast could not be loaded.';
+        return 'No forecast is available. The existing model needs at least 12 complete same-location, non-demo 30-minute examples; gaps can extend the collection period.';
       }
-      if (result.pending) return result.message || 'The scheduled Python forecast has not run yet.';
       const best = this.getBestForecastModel(result);
       const metric = best.metric;
-      const provisional = !metric || metric.samples < FORECAST_MIN_HOLDOUTS;
       const generatedAt = result.generatedAt ? this.formatTime(result.generatedAt.toISOString()) : 'not recorded';
       const estimate = `${best.label} predicts ${best.result.value.toFixed(1)}°C Heat Index at ${this.formatTime(result.date.toISOString())} for ${result.location}.`;
-      let evaluation = 'There are not yet enough holdout samples to report validated model performance; this selection is provisional.';
-      if (metric) {
-        const period = metric.evaluationStart && metric.evaluationEnd
-          ? `from ${this.formatTime(metric.evaluationStart.toISOString())} to ${this.formatTime(metric.evaluationEnd.toISOString())}`
-          : 'over an unavailable period';
-        const mape = Number.isFinite(metric.mape) ? `${metric.mape.toFixed(1)}%` : 'not defined';
-        evaluation = `Selection used equal-weight RMSE and MAPE ranks over ${metric.samples} non-overlapping 60-minute holdout(s) ${period}; RMSE was ${metric.rmse.toFixed(2)}°C and MAPE was ${mape}.`;
-        if (provisional) evaluation += ` Fewer than ${FORECAST_MIN_HOLDOUTS} holdouts are available, so this selection is provisional.`;
-      }
+      const evaluation = metric
+        ? `Walk-forward evaluation used ${metric.samples} holdout sample(s) from ${this.formatTime(metric.evaluationStart.toISOString())} to ${this.formatTime(metric.evaluationEnd.toISOString())}; RMSE was ${metric.rmse.toFixed(2)}°C, the paper's primary selection criterion.`
+        : 'There are not yet enough holdout samples to report validated model performance; this selection is provisional.';
       return `${estimate} Forecast generated ${generatedAt}. ${evaluation} This is a prediction, not a measured value or official safety decision.`;
     }
 
@@ -4874,57 +3769,6 @@ class SchoolHeatApp {
     ];
   }
 
-  getExtendedMlrFeatures(features) {
-    return [features[0], features[3], features[4], features[5], features[6]];
-  }
-
-  solveLinearSystem(matrix, vector) {
-    const size = vector.length;
-    const augmented = matrix.map((row, i) => [...row, vector[i]]);
-    for (let col = 0; col < size; col++) {
-      let pivot = col;
-      for (let row = col + 1; row < size; row++) {
-        if (Math.abs(augmented[row][col]) > Math.abs(augmented[pivot][col])) pivot = row;
-      }
-      if (Math.abs(augmented[pivot][col]) < 1e-10) continue;
-      [augmented[col], augmented[pivot]] = [augmented[pivot], augmented[col]];
-      const divisor = augmented[col][col];
-      for (let j = col; j <= size; j++) augmented[col][j] /= divisor;
-      for (let row = 0; row < size; row++) {
-        if (row === col) continue;
-        const factor = augmented[row][col];
-        for (let j = col; j <= size; j++) augmented[row][j] -= factor * augmented[col][j];
-      }
-    }
-    return augmented.map(row => Number.isFinite(row[size]) ? row[size] : 0);
-  }
-
-  trainExtendedMlr(features, targets) {
-    const width = features[0].length;
-    const means = Array.from({ length: width }, (_, col) =>
-      features.reduce((sum, row) => sum + row[col], 0) / features.length
-    );
-    const scales = Array.from({ length: width }, (_, col) => {
-      const variance = features.reduce((sum, row) => sum + (row[col] - means[col]) ** 2, 0) / features.length;
-      return Math.sqrt(variance) || 1;
-    });
-    const normalized = features.map(row => [1, ...row.map((value, col) => (value - means[col]) / scales[col])]);
-    const matrix = Array.from({ length: width + 1 }, () => Array(width + 1).fill(0));
-    const vector = Array(width + 1).fill(0);
-    normalized.forEach((row, index) => {
-      row.forEach((value, i) => {
-        vector[i] += value * targets[index];
-        row.forEach((other, j) => { matrix[i][j] += value * other; });
-      });
-    });
-    for (let i = 1; i <= width; i++) matrix[i][i] += 1;
-    const coefficients = this.solveLinearSystem(matrix, vector);
-    return row => {
-      const normalizedRow = [1, ...row.map((value, col) => (value - means[col]) / scales[col])];
-      return normalizedRow.reduce((sum, value, i) => sum + value * coefficients[i], 0);
-    };
-  }
-
   makeRegressionTree(features, targets, depth, maxDepth, minLeaf, randomFeatureCount, random) {
     const mean = targets.reduce((sum, value) => sum + value, 0) / targets.length;
     const leaf = { value: mean };
@@ -5074,39 +3918,6 @@ class SchoolHeatApp {
     return rootLeaf.node;
   }
 
-  trainLinearSupportVectorRegression(features, targets) {
-    const width = features[0].length;
-    const means = Array.from({ length: width }, (_, col) =>
-      features.reduce((sum, row) => sum + row[col], 0) / features.length);
-    const scales = Array.from({ length: width }, (_, col) => {
-      const variance = features.reduce((sum, row) => sum + (row[col] - means[col]) ** 2, 0) / features.length;
-      return Math.sqrt(variance) || 1;
-    });
-    const normalized = features.map(row => row.map((value, col) => (value - means[col]) / scales[col]));
-    const weights = Array(width).fill(0);
-    let intercept = targets.reduce((sum, value) => sum + value, 0) / targets.length;
-    const epsilon = 0.05;
-    const regularization = 1;
-
-    for (let epoch = 0; epoch < 600; epoch++) {
-      const weightGradient = weights.map(weight => weight);
-      let interceptGradient = 0;
-      normalized.forEach((row, index) => {
-        const error = row.reduce((sum, value, col) => sum + value * weights[col], intercept) - targets[index];
-        if (Math.abs(error) <= epsilon) return;
-        const direction = Math.sign(error) * regularization / targets.length;
-        row.forEach((value, col) => { weightGradient[col] += direction * value; });
-        interceptGradient += direction;
-      });
-      const learningRate = 0.04 / (1 + epoch / 300);
-      weights.forEach((weight, col) => { weights[col] = weight - learningRate * weightGradient[col]; });
-      intercept -= learningRate * interceptGradient;
-    }
-
-    return row => row.reduce((sum, value, col) =>
-      sum + ((value - means[col]) / scales[col]) * weights[col], intercept);
-  }
-
   makeGradientBoostTree(features, gradients, depth, maxDepth, lambda) {
     const sumGradient = gradients.reduce((sum, value) => sum + value, 0);
     const leaf = { value: -sumGradient / (gradients.length + lambda) };
@@ -5141,16 +3952,12 @@ class SchoolHeatApp {
   }
 
   fitForecastModel(modelName, examples, seed) {
-    const features = examples.map(example => modelName === 'mlr'
-      ? this.getExtendedMlrFeatures(example.features)
-      : example.features);
+    const features = examples.map(example => example.features);
     const targets = examples.map(example => example.target);
     if (modelName === 'persistence') return () => 0;
-    if (modelName === 'random-forest') return this.trainRandomForest(features, targets, seed);
     if (modelName === 'xgboost-style') return this.trainGradientBoostedTrees(features, targets);
     if (modelName === 'lightgbm-style') return this.trainLeafwiseGradientBoostedTrees(features, targets);
-    if (modelName === 'svr') return this.trainLinearSupportVectorRegression(features, targets);
-    return this.trainExtendedMlr(features, targets);
+    return this.trainRandomForest(features, targets, seed);
   }
 
   getForecastExamples(history, byMinute) {
@@ -5206,9 +4013,7 @@ class SchoolHeatApp {
       const seed = this.getForecastSeed(training);
       modelNames.forEach(modelName => {
         const predict = this.fitForecastModel(modelName, training, seed);
-        const features = modelName === 'mlr'
-          ? this.getExtendedMlrFeatures(example.features)
-          : example.features;
+        const features = example.features;
         const targets = training.map(sample => sample.target);
         const predictedDelta = predict(features);
         const boundedDelta = modelName === 'persistence'
@@ -5277,7 +4082,7 @@ class SchoolHeatApp {
     const latestFeatures = this.getForecastFeatures(byMinute, anchorMinute);
     if (!latestFeatures) return null;
     const training = examples.slice(-180);
-    const features = modelName === 'mlr' ? this.getExtendedMlrFeatures(latestFeatures) : latestFeatures;
+    const features = latestFeatures;
     const predict = this.fitForecastModel(modelName, training, this.getForecastSeed(training));
     const value = this.predictForecastValue(predict, features, latest.value, training);
     const date = new Date((anchorMinute + 30) * 60000);
@@ -5290,112 +4095,7 @@ class SchoolHeatApp {
     };
   }
 
-  normalizePublishedForecast(payload) {
-    if (!payload || typeof payload !== 'object') return null;
-    const parsed = value => value ? new Date(value) : null;
-    if (payload.status === 'pending') {
-      return {
-        published: true,
-        pending: true,
-        message: String(payload.message || 'The scheduled Python forecast has not run yet.'),
-        horizonMinutes: payload.horizonMinutes ?? null,
-        generatedAt: parsed(payload.generatedAt)
-      };
-    }
-    if (payload.status !== 'ready' || payload.horizonMinutes !== FORECAST_HORIZON_MINUTES) return null;
-
-    const currentDate = parsed(payload.current?.date);
-    const forecastDate = parsed(payload.forecast?.date || payload.forecast?.[0]?.date);
-    const currentValue = Number(payload.current?.value);
-    if (!currentDate || !forecastDate || !Number.isFinite(currentValue)) return null;
-
-    const history = (Array.isArray(payload.history) ? payload.history : []).map(point => {
-      const date = parsed(point.date);
-      const value = Number(point.value);
-      if (!date || !Number.isFinite(value)) return null;
-      return { minute: Math.floor(date.getTime() / 60000), date, value };
-    }).filter(Boolean).sort((a, b) => a.minute - b.minute);
-
-    const models = {};
-    for (const name of FORECAST_CANDIDATE_MODELS) {
-      const value = Number(payload.models?.[name]?.value);
-      if (!Number.isFinite(value)) return null;
-      const rawStatus = payload.models[name].status;
-      models[name] = {
-        value,
-        status: STATUS_LABELS[rawStatus] ? rawStatus : this.getStatus(value)
-      };
-    }
-
-    const metrics = {};
-    for (const name of [...FORECAST_CANDIDATE_MODELS, 'persistence']) {
-      const metric = payload.metrics?.[name];
-      if (!metric) continue;
-      metrics[name] = {
-        mae: Number.isFinite(Number(metric.mae)) ? Number(metric.mae) : null,
-        rmse: Number.isFinite(Number(metric.rmse)) ? Number(metric.rmse) : null,
-        mape: Number.isFinite(Number(metric.mape)) ? Number(metric.mape) : null,
-        r2: Number.isFinite(Number(metric.r2)) ? Number(metric.r2) : null,
-        samples: Number.isFinite(Number(metric.samples)) ? Number(metric.samples) : 0,
-        hazardMisses: Number.isFinite(Number(metric.hazardMisses)) ? Number(metric.hazardMisses) : 0,
-        hazardSamples: Number.isFinite(Number(metric.hazardSamples)) ? Number(metric.hazardSamples) : 0,
-        hazardMissRate: Number.isFinite(Number(metric.hazardMissRate)) ? Number(metric.hazardMissRate) : null,
-        evaluationStart: parsed(metric.evaluationStart),
-        evaluationEnd: parsed(metric.evaluationEnd)
-      };
-    }
-
-    return {
-      published: true,
-      pending: false,
-      status: 'ready',
-      horizonMinutes: FORECAST_HORIZON_MINUTES,
-      generatedAt: parsed(payload.generatedAt),
-      dataStart: parsed(payload.dataStart),
-      dataEnd: parsed(payload.dataEnd) || currentDate,
-      sourceFile: String(payload.sourceFile || ''),
-      deviceId: String(payload.deviceId || ''),
-      location: String(payload.location || 'Classroom device'),
-      locationNote: String(payload.locationNote || ''),
-      current: { minute: Math.floor(currentDate.getTime() / 60000), date: currentDate, value: currentValue },
-      date: forecastDate,
-      history,
-      models,
-      metrics,
-      bestModel: FORECAST_CANDIDATE_MODELS.includes(payload.bestModel) ? payload.bestModel : null,
-      trainingSamples: Number.isFinite(Number(payload.trainingSamples)) ? Number(payload.trainingSamples) : 0
-    };
-  }
-
-  async fetchPublishedForecast() {
-    const base = document.baseURI || (typeof window !== 'undefined' ? window.location?.href : null) || './';
-    const url = new URL('./forecast.json', base);
-    url.searchParams.set('v', String(Date.now()));
-    const response = await fetch(url.href, { cache: 'reload' });
-    if (!response.ok) return null;
-    return this.normalizePublishedForecast(await response.json());
-  }
-
-  async loadPublishedForecast() {
-    const maxAge = 5 * 60 * 1000;
-    if (this.publishedForecastCache && Date.now() - this.publishedForecastCache.at < maxAge) {
-      return this.publishedForecastCache.value;
-    }
-    let value = null;
-    try {
-      value = await this.fetchPublishedForecast();
-    } catch (error) {
-      console.warn('Published forecast unavailable:', error.message);
-    }
-    this.publishedForecastCache = { at: Date.now(), value };
-    return value;
-  }
-
-  async buildForecastComparison() {
-    return this.loadPublishedForecast();
-  }
-
-  async buildLegacyForecastComparison(historyData = this.getMinuteForecastHistory()) {
+  async buildForecastComparison(historyData = this.getMinuteForecastHistory()) {
     const { location, history, byMinute } = historyData;
     if (history.length === 0) return null;
     const current = history[history.length - 1];
@@ -5416,9 +4116,7 @@ class SchoolHeatApp {
     const calculation = (async () => {
       const models = {};
       for (const modelName of FORECAST_CANDIDATE_MODELS) {
-        const modelFeatures = modelName === 'mlr'
-          ? this.getExtendedMlrFeatures(latestFeatures)
-          : latestFeatures;
+        const modelFeatures = latestFeatures;
         const predict = this.fitForecastModel(modelName, training, seed);
         const value = this.predictForecastValue(predict, modelFeatures, current.value, training);
         models[modelName] = { value, status: this.getStatus(value) };
@@ -5435,7 +4133,7 @@ class SchoolHeatApp {
         models,
         metrics: await this.evaluateForecastModels(examples)
       };
-      if (this.forecastComparisonCache !== cacheEntry) return this.buildLegacyForecastComparison();
+      if (this.forecastComparisonCache !== cacheEntry) return this.buildForecastComparison();
       cacheEntry.result = result;
       cacheEntry.promise = null;
       return result;
@@ -5449,36 +4147,16 @@ class SchoolHeatApp {
   }
 
   getBestForecastModel(modelResult) {
-    const compare = (left, right) => left < right ? -1 : left > right ? 1 : 0;
-    const mapeOf = metric => Number.isFinite(metric.mape) ? metric.mape : Number.POSITIVE_INFINITY;
-    const withRmse = Object.entries(modelResult.metrics || {})
+    const scoredModels = Object.entries(modelResult.metrics)
       .filter(([name, metric]) =>
-        FORECAST_CANDIDATE_MODELS.includes(name) && Number.isFinite(metric.rmse));
-    const withBoth = withRmse.filter(([, metric]) => Number.isFinite(metric.mape));
-    const pool = withBoth.length ? withBoth : withRmse;
-    const rmseOrder = [...pool].sort((a, b) =>
-      a[1].rmse - b[1].rmse || compare(mapeOf(a[1]), mapeOf(b[1])));
-    const mapeOrder = [...pool].sort((a, b) =>
-      compare(mapeOf(a[1]), mapeOf(b[1])) || a[1].rmse - b[1].rmse);
-    const rankOf = (order, name) => {
-      const index = order.findIndex(([candidate]) => candidate === name);
-      return index < 0 ? pool.length : index;
-    };
-    const combinedRank = name => rankOf(rmseOrder, name) + rankOf(mapeOrder, name);
-    const ranked = [...pool].sort((a, b) =>
-      combinedRank(a[0]) - combinedRank(b[0])
-      || a[1].rmse - b[1].rmse
-      || compare(mapeOf(a[1]), mapeOf(b[1])));
-    const preferred = FORECAST_CANDIDATE_MODELS.includes(modelResult.bestModel) ? modelResult.bestModel : null;
-    const selected = preferred && pool.find(([name]) => name === preferred)
-      || ranked[0]
-      || [FORECAST_DEFAULT_MODEL, null];
-    const [name, metric] = selected;
+        FORECAST_CANDIDATE_MODELS.includes(name) && metric.samples >= 10 && Number.isFinite(metric.rmse))
+      .sort((a, b) => a[1].rmse - b[1].rmse);
+    const name = scoredModels[0]?.[0] || 'random-forest';
     return {
       name,
-      label: FORECAST_MODEL_LABELS[name] || name,
-      result: modelResult.models?.[name] || null,
-      metric: metric || null
+      label: FORECAST_MODEL_LABELS[name],
+      result: modelResult.models[name],
+      metric: scoredModels[0]?.[1] || null
     };
   }
 
@@ -5537,23 +4215,23 @@ class SchoolHeatApp {
       return;
     }
     const badge = document.getElementById('forecast-badge');
-    const showForecastEmpty = (message, chartText) => {
+    if (!modelResult) {
       const generatedAt = document.getElementById('forecast-generated-at');
       if (generatedAt) generatedAt.textContent = 'Forecast generation time unavailable';
       ctx.fillStyle = chartLabel;
       ctx.font = '12px Inter, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(chartText, w / 2, h / 2);
+      ctx.fillText('More same-location readings needed', w / 2, h / 2);
       const summary = document.getElementById('forecast-summary');
       if (summary) summary.innerHTML = `
         <div class="empty-state compact">
-          <div class="empty-desc">${this.escapeHTML(message)}</div>
+          <div class="empty-desc">The models need at least 12 complete 30-minute examples. With readings every 5 minutes, collect at the same location for about 115 minutes (roughly 2 hours) before the first forecast is available. Gaps in readings may extend this time.</div>
         </div>`;
       const cards = document.getElementById('forecast-cards');
       if (cards) cards.innerHTML = '';
       const comparison = document.getElementById('forecast-comparison');
-      if (comparison) comparison.innerHTML = `<div class="forecast-accuracy-empty">${this.escapeHTML(message)}</div>`;
+      if (comparison) comparison.innerHTML = '<div class="forecast-accuracy-empty">At least 12 complete 30-minute examples from non-demo readings are needed for a forecast. App-generated demo readings are excluded.</div>';
       const bestBadge = document.getElementById('forecast-best-badge');
       if (bestBadge) bestBadge.textContent = 'Accuracy not measured';
       const bestModelName = document.getElementById('forecast-best-model-name');
@@ -5562,16 +4240,6 @@ class SchoolHeatApp {
       if (legend) legend.textContent = 'Best model prediction';
       if (badge) badge.textContent = 'Best prediction';
       if (tooltip) tooltip.classList.remove('visible');
-    };
-    if (!modelResult) {
-      showForecastEmpty(
-        'The published 60-minute forecast could not be loaded. Check that forecast.json is available and try again.',
-        'Published forecast unavailable'
-      );
-      return;
-    }
-    if (modelResult.pending) {
-      showForecastEmpty(modelResult.message || 'The scheduled Python forecast has not run yet.', 'Forecast not generated');
       return;
     }
 
@@ -5579,10 +4247,10 @@ class SchoolHeatApp {
     const generatedAt = document.getElementById('forecast-generated-at');
     if (generatedAt) generatedAt.textContent = `Generated ${this.formatTime(modelResult.generatedAt.toISOString())}`;
     const modelName = bestModel.name;
-    const isProvisional = !bestModel.metric || bestModel.metric.samples < FORECAST_MIN_HOLDOUTS;
+    const isMeasuredBest = Boolean(bestModel.metric);
     const bestModelName = document.getElementById('forecast-best-model-name');
     if (bestModelName) bestModelName.textContent = bestModel.label;
-    if (badge) badge.textContent = `${bestModel.label} · ${isProvisional ? 'Provisional' : 'Best so far'}`;
+    if (badge) badge.textContent = `${bestModel.label} · ${isMeasuredBest ? 'Best so far' : 'Provisional'}`;
     const forecast = modelResult.models[modelName];
     const anchorMinute = modelResult.current.minute;
     const allValues = [
@@ -5597,7 +4265,7 @@ class SchoolHeatApp {
     }
     const step = 2;
     const niceRange = maxVal - minVal || 1;
-    const xForMinute = minute => pad.left + ((minute - anchorMinute + FORECAST_HORIZON_MINUTES) / (FORECAST_HORIZON_MINUTES * 2)) * chartW;
+    const xForMinute = minute => pad.left + ((minute - anchorMinute + 30) / 60) * chartW;
     const yForValue = value => pad.top + chartH - ((value - minVal) / niceRange) * chartH;
 
     ctx.strokeStyle = chartGrid;
@@ -5624,7 +4292,7 @@ class SchoolHeatApp {
     ctx.lineWidth = 1;
     ctx.stroke();
 
-    const timeLabels = [-60, -45, -30, -15, 0, 15, 30, 45, 60];
+    const timeLabels = [-30, -20, -10, 0, 10, 20, 30];
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
     ctx.fillStyle = chartLabel;
@@ -5661,7 +4329,7 @@ class SchoolHeatApp {
       date: modelResult.current.date
     };
     const forecastPoint = {
-      x: xForMinute(anchorMinute + FORECAST_HORIZON_MINUTES),
+      x: xForMinute(anchorMinute + 30),
       y: yForValue(forecast.value),
       val: forecast.value,
       status: forecast.status,
@@ -5698,8 +4366,8 @@ class SchoolHeatApp {
     if (cardsEl) {
       cardsEl.innerHTML = `
         <div class="forecast-day model-comparison-card selected">
-          <div class="forecast-day-name">${bestModel.label}${isProvisional ? ' · Provisional' : ' · Best so far'}</div>
-          <div class="forecast-day-date">+${FORECAST_HORIZON_MINUTES} min · ${modelResult.date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</div>
+          <div class="forecast-day-name">${bestModel.label}${isMeasuredBest ? ' · Best so far' : ' · Provisional'}</div>
+          <div class="forecast-day-date">+30 min · ${modelResult.date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</div>
           <div class="forecast-day-temp ${forecast.status}">${forecast.value.toFixed(1)}°C</div>
           <div class="forecast-day-label ${forecast.status}">${STATUS_LABELS[forecast.status]}</div>
         </div>
@@ -5713,24 +4381,14 @@ class SchoolHeatApp {
           <span>Current: <strong>${modelResult.current.value.toFixed(1)}°C</strong></span>
           <span>Best prediction: <strong style="color:${predictionColor}">${forecast.value.toFixed(1)}°C</strong></span>
         </div>
-        <div style="margin-top:6px;font-size:0.72rem;color:var(--text-muted);">${bestModel.label} predicts ${FORECAST_HORIZON_MINUTES} minutes ahead for ${this.escapeHTML(modelResult.location || 'the current location')} using ${modelResult.trainingSamples} complete examples. ${modelResult.dataEnd ? `Source data ends ${this.formatDate(modelResult.dataEnd.toISOString())}.` : ''}${modelResult.locationNote ? ` ${this.escapeHTML(modelResult.locationNote)}` : ''}</div>
+        <div style="margin-top:6px;font-size:0.72rem;color:var(--text-muted);">${bestModel.label} uses the latest ${modelResult.trainingSamples} same-location examples at ${this.escapeHTML(modelResult.location || 'the current location')} to predict 30 minutes ahead.</div>
       `;
     }
 
     const bestBadge = document.getElementById('forecast-best-badge');
-    if (bestBadge) {
-      if (bestModel.metric) {
-        const mape = Number.isFinite(bestModel.metric.mape)
-          ? ` · MAPE ${bestModel.metric.mape.toFixed(1)}%`
-          : '';
-        const badgeTitle = isProvisional
-          ? 'Provisional combined RMSE + MAPE rank'
-          : 'Lowest combined RMSE + MAPE rank';
-        bestBadge.textContent = `${badgeTitle} (${bestModel.metric.samples} samples): ${bestModel.label} · RMSE ${bestModel.metric.rmse.toFixed(2)}°C${mape}`;
-      } else {
-        bestBadge.textContent = `At least ${FORECAST_MIN_HOLDOUTS} holdout samples needed · showing provisional ${FORECAST_MODEL_LABELS[FORECAST_DEFAULT_MODEL]}`;
-      }
-    }
+    if (bestBadge) bestBadge.textContent = bestModel.metric
+      ? `Lowest holdout RMSE (${bestModel.metric.samples} samples): ${bestModel.label} · ${bestModel.metric.rmse.toFixed(2)}°C`
+      : `At least 10 holdout samples needed · showing provisional ${FORECAST_MODEL_LABELS['random-forest']}`;
     const legend = document.getElementById('forecast-best-legend');
     if (legend) legend.textContent = `${bestModel.label} prediction`;
     const comparison = document.getElementById('forecast-comparison');
@@ -5739,17 +4397,21 @@ class SchoolHeatApp {
       const evaluationPeriod = evaluationMetric?.evaluationStart && evaluationMetric?.evaluationEnd
         ? ` Evaluation period: ${this.formatTime(evaluationMetric.evaluationStart.toISOString())} to ${this.formatTime(evaluationMetric.evaluationEnd.toISOString())}.`
         : ' Evaluation period unavailable because no holdout samples were generated.';
-      const evaluatedModels = Object.entries(modelResult.metrics || {})
-        .filter(([, metric]) => metric.samples > 0 && Number.isFinite(metric.rmse))
+      const evaluatedModels = Object.entries(modelResult.metrics)
+        .filter(([, metric]) => metric.samples > 0 && Number.isFinite(metric.mae))
         .map(([name, metric]) => {
-          const label = `${modelLabels[name] || name}${name === bestModel.name && bestModel.metric ? ' · Selected by RMSE + MAPE rank' : ''}`;
+          const label = `${modelLabels[name]}${name === bestModel.name && bestModel.metric ? ' · Selected by RMSE' : ''}`;
+          const r2 = Number.isFinite(metric.r2) ? metric.r2.toFixed(2) : 'not defined';
           const mape = Number.isFinite(metric.mape) ? `${metric.mape.toFixed(1)}%` : 'not defined';
-          return `<p class="forecast-accuracy-caption">${label}: RMSE ${metric.rmse.toFixed(2)}°C · MAPE ${mape}.</p>`;
+          const hazardRate = metric.hazardSamples
+            ? ` (${(metric.hazardMissRate * 100).toFixed(1)}%)`
+            : ' (no Hinga/Hinto holdout readings)';
+          return `<p class="forecast-accuracy-caption">${label}: MAE ${metric.mae.toFixed(2)}°C · RMSE ${metric.rmse.toFixed(2)}°C · MAPE ${mape} · R² ${r2} · Hinga/Hinto under-predictions ${metric.hazardMisses}/${metric.hazardSamples}${hazardRate}.</p>`;
         }).join('');
-      comparison.innerHTML = `<div class="forecast-accuracy-heading">Walk-forward model comparison <span>Lower RMSE and MAPE is better; selection uses equal-weight ranks.</span></div>
-        <p class="forecast-accuracy-caption">${evaluationMetric?.samples || 0} non-overlapping 60-minute holdouts per model.${evaluationPeriod} Selection ranks each model by RMSE and MAPE; the selected model has the lowest combined rank.</p>
+      comparison.innerHTML = `<div class="forecast-accuracy-heading">Walk-forward model comparison <span>Lower RMSE is primary; MAE, MAPE, and R² are also reported.</span></div>
+        <p class="forecast-accuracy-caption">${evaluationMetric?.samples ?? 0} non-overlapping holdouts per model.${evaluationPeriod} An under-prediction means an actual heat index of at least 33°C was predicted below 33°C.</p>
         ${evaluatedModels}
-        ${isProvisional ? `<div class="forecast-accuracy-empty">Fewer than ${FORECAST_MIN_HOLDOUTS} holdout forecasts are available, so this selection is provisional.</div>` : ''}`;
+        ${bestModel.metric ? '' : '<div class="forecast-accuracy-empty">At least 10 holdout forecasts are required before declaring a best model; the prediction above is provisional.</div>'}`;
     }
 
     if (tooltip) {
@@ -5784,6 +4446,9 @@ class SchoolHeatApp {
   }
 
   renderMap() {
+    const pinsContainer = document.getElementById('map-pins');
+    if (!pinsContainer) return;
+
     const latestByLoc = {};
     this.readings.forEach(r => {
       if (!latestByLoc[r.location] || new Date(r.timestamp) > new Date(latestByLoc[r.location].timestamp)) {
@@ -5791,7 +4456,8 @@ class SchoolHeatApp {
       }
     });
 
-    const pinMarkup = (loc, reading, x, y, extraClass = '') => {
+    pinsContainer.innerHTML = LOCATIONS.map(loc => {
+      const reading = latestByLoc[loc.name];
       const heatIndex = Number(reading?.heatIndex);
       const hasValidReading = this.hasValidMeasurement(reading);
       const status = hasValidReading ? this.getStatus(heatIndex) : 'nodata';
@@ -5801,50 +4467,29 @@ class SchoolHeatApp {
       const readingTime = reading ? this.escapeHTML(this.formatTime(reading.timestamp)) : 'No stored measurement';
       const accessibleLabel = this.escapeHTML(`${loc.name}: ${dataStatus}, ${hi}`);
       return `
-        <div class="map-pin ${status} ${extraClass}" role="button" tabindex="0" aria-expanded="false" aria-label="${accessibleLabel}" style="left:${x}%;top:${y}%" data-loc="${safeName}">
+        <div class="map-pin ${status}" role="button" tabindex="0" aria-expanded="false" aria-label="${accessibleLabel}" style="left:${loc.x}%;top:${loc.y}%" data-loc="${safeName}">
           <div class="map-pin-tooltip">
             <div class="tt-loc">${safeName}</div>
-            <div class="tt-source map-data-status">${this.translateText(dataStatus)}</div>
+                <div class="tt-source map-data-status">${this.translateText(dataStatus)}</div>
             <div class="tt-hi ${status}">${hi}</div>
             <div class="tt-time">${readingTime}</div>
           </div>
         </div>
       `;
-    };
-    const bindPins = container => {
-      container.querySelectorAll('.map-pin').forEach(pin => {
-        pin.addEventListener('click', () => this.togglePinTooltip(pin));
-        pin.addEventListener('keydown', event => {
-          if (event.key !== 'Enter' && event.key !== ' ') return;
-          event.preventDefault();
-          this.togglePinTooltip(pin);
-        });
-      });
-    };
+    }).join('');
 
-    const pinsContainer = document.getElementById('map-pins');
-    if (pinsContainer) {
-      pinsContainer.innerHTML = CAMPUS_IMAGE_PINS.map(pin => {
-        const loc = LOCATIONS[pin.number - 1];
-        if (!loc) return '';
-        const edgeClasses = [];
-        if (pin.y < 60) edgeClasses.push('tooltip-below');
-        if (pin.x < 24) edgeClasses.push('tooltip-right');
-        if (pin.x > 73) edgeClasses.push('tooltip-left');
-        return pinMarkup(loc, latestByLoc[loc.name], pin.x, pin.y, edgeClasses.join(' '));
-      }).join('');
-      bindPins(pinsContainer);
-      this.syncMapPins();
-      this.syncSelectedMapPin();
-    }
+    pinsContainer.querySelectorAll('.map-pin').forEach(pin => {
+      pin.addEventListener('click', () => this.togglePinTooltip(pin));
+      pin.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        this.togglePinTooltip(pin);
+      });
+    });
+    this.syncMapPins();
   }
 
   togglePinTooltip(pinEl) {
-    const loc = pinEl.dataset.loc;
-    if (this.mapLocationPickMode && loc) {
-      this.finishMapLocationPicker(loc);
-      return;
-    }
     document.querySelectorAll('.map-pin.active').forEach(p => {
       if (p !== pinEl) {
         p.classList.remove('active');
@@ -5853,27 +4498,66 @@ class SchoolHeatApp {
     });
     pinEl.classList.toggle('active');
     pinEl.setAttribute('aria-expanded', String(pinEl.classList.contains('active')));
-    this.selectLocation(loc, false);
+    this.selectLocation(pinEl.dataset.loc, false);
   }
 
   syncMapPins() {
     const mapImg = document.getElementById('map-img');
     const pinsContainer = document.getElementById('map-pins');
     const mapWrap = document.getElementById('map-wrap');
+    const fallback = document.getElementById('map-fallback');
     if (!pinsContainer || !mapWrap) return;
 
     pinsContainer.style.right = 'auto';
     pinsContainer.style.bottom = 'auto';
 
-    if (mapImg && mapImg.complete && mapImg.naturalWidth > 0) {
+    if (mapImg && mapImg.complete && mapImg.naturalWidth > 0 && mapImg.style.display !== 'none') {
       pinsContainer.style.width = mapImg.clientWidth + 'px';
       pinsContainer.style.height = mapImg.clientHeight + 'px';
+      if (fallback) fallback.classList.remove('active');
       return;
+    }
+
+    if (fallback && fallback.classList.contains('active')) {
+      const svg = fallback.querySelector('.svg-map');
+      if (svg) {
+        const rect = svg.getBoundingClientRect();
+        pinsContainer.style.width = rect.width + 'px';
+        pinsContainer.style.height = rect.height + 'px';
+        return;
+      }
     }
 
     const wrapRect = mapWrap.getBoundingClientRect();
     pinsContainer.style.width = Math.max(wrapRect.width - 32, 300) + 'px';
     pinsContainer.style.height = Math.max(wrapRect.height - 32, 300) + 'px';
+  }
+
+  tryNextMapImage(img) {
+    if (!img) return;
+    const attempts = [
+      'assets/campus-map.jpg',
+      'assets/campus-map.png',
+      'assets/campus-map.jpeg',
+      'assets/map.jpg',
+      'assets/map.png',
+      'assets/school-map.jpg',
+      'assets/school-map.png'
+    ];
+    let current = parseInt(img.dataset.attempt || '0');
+    current++;
+    if (current < attempts.length) {
+      img.dataset.attempt = current;
+      img.src = attempts[current];
+    } else {
+      img.style.display = 'none';
+      const fallback = document.getElementById('map-fallback');
+      if (fallback) {
+        fallback.classList.add('active');
+        fallback.style.display = 'block';
+      }
+      this.syncMapPins();
+    }
   }
 
   applySettings() {
@@ -5888,9 +4572,6 @@ class SchoolHeatApp {
     const darkmode = document.getElementById('setting-darkmode');
     const colorMode = document.getElementById('setting-color-mode');
     const language = document.getElementById('setting-language');
-    const textSizeRange = document.getElementById('setting-text-size-range');
-    const textSizeNumber = document.getElementById('setting-text-size-value');
-    const textSizeOutput = document.getElementById('setting-text-size-output');
     const cTemp = document.getElementById('cal-temp');
     const cHum = document.getElementById('cal-humidity');
     if (fb) fb.checked = this.settings.firebase;
@@ -5904,12 +4585,8 @@ class SchoolHeatApp {
     if (darkmode) darkmode.checked = this.settings.darkMode;
     if (colorMode) colorMode.value = this.settings.colorMode;
     if (language) language.value = this.settings.language;
-    if (textSizeRange) textSizeRange.value = this.settings.textSize;
-    if (textSizeNumber) textSizeNumber.value = this.settings.textSize;
-    if (textSizeOutput) textSizeOutput.textContent = `${this.settings.textSize}%`;
     if (cTemp) cTemp.value = this.settings.tempOffset;
     if (cHum) cHum.value = this.settings.humidityOffset;
-    this.applyTextSize();
     this.applyTheme();
     this.applyLanguage(this.settings.language);
   }
@@ -5918,54 +4595,12 @@ class SchoolHeatApp {
     return window.SCHOOLHEAT_I18N?.languages?.[this.language]?.locale || 'en-PH';
   }
 
-  getManualThemeParams() {
-    const style = getComputedStyle(document.documentElement);
-    const cssVar = (...names) => {
-      for (const name of names) {
-        const value = style.getPropertyValue(name).trim();
-        if (value) return value;
-      }
-      return '';
-    };
-    return new URLSearchParams({
-      bg: cssVar('--surface-canvas', '--bg-primary'),
-      surface: cssVar('--surface-card', '--bg-card'),
-      raised: cssVar('--surface-raised', '--bg-card-hover'),
-      text: cssVar('--ink-primary', '--text-primary'),
-      muted: cssVar('--ink-secondary', '--text-secondary'),
-      accent: cssVar('--brand-teal', '--accent-blue'),
-      border: cssVar('--border'),
-      accentText: cssVar('--button-primary-text'),
-      fs: String(normalizeTextSize(this.settings.textSize) / 100)
-    }).toString();
-  }
-
-  updateManualLinks() {
-    const supported = ['en', 'tl', 'ceb', 'war'];
-    const language = supported.includes(this.language) ? this.language : 'en';
-    const languageLabel = window.SCHOOLHEAT_I18N?.languages?.[language]?.label || 'English';
-    const themeParams = this.getManualThemeParams();
-    document.querySelectorAll('.manual-download-link').forEach(link => {
-      link.setAttribute('href', `manual/index.html#${language}${themeParams ? `&${themeParams}` : ''}`);
-      link.setAttribute('target', '_blank');
-      link.setAttribute('rel', 'noopener');
-      link.removeAttribute('download');
-    });
-    document.querySelectorAll('.manual-language-name').forEach(label => {
-      label.textContent = languageLabel;
-    });
-  }
-
   translateText(text) {
     const dictionary = window.SCHOOLHEAT_I18N?.translations?.[this.language];
     return dictionary?.[text] || text;
   }
 
   translateNode(node) {
-    if (typeof Node !== 'undefined') {
-      if (node.nodeType === Node.ELEMENT_NODE && node.closest?.('[data-no-translate]')) return;
-      if (node.nodeType === Node.TEXT_NODE && node.parentElement?.closest('[data-no-translate]')) return;
-    }
     if (node.nodeType === Node.TEXT_NODE) {
       if (!this.localizedTextNodes.has(node)) this.localizedTextNodes.set(node, node.nodeValue);
       const original = this.localizedTextNodes.get(node) || '';
@@ -6009,11 +4644,6 @@ class SchoolHeatApp {
     const root = document.getElementById('app');
     if (!root) return;
     this.translateNode(root);
-    this.updateLocationPickerUI();
-    this.applyMonitorFormStatus();
-    this.updateManualLinks();
-    this.updateLocalContactFormMode();
-    this.renderLocalContacts();
 
     if (!this.languageObserver) {
       this.languageObserver = new MutationObserver(records => {
@@ -6045,8 +4675,7 @@ class SchoolHeatApp {
       customPaletteColors: this.settings.customPaletteColors,
       tempOffset: parseFloat(document.getElementById('cal-temp')?.value) || 0,
       humidityOffset: parseFloat(document.getElementById('cal-humidity')?.value) || 0,
-      language: document.getElementById('setting-language')?.value || this.language || 'en',
-      textSize: normalizeTextSize(document.getElementById('setting-text-size-value')?.value ?? this.settings.textSize)
+      language: document.getElementById('setting-language')?.value || this.language || 'en'
     };
     localStorage.setItem('sh_settings', JSON.stringify(this.settings));
     if (showToast) this.toast('Settings saved', 'success');
@@ -6072,8 +4701,8 @@ class SchoolHeatApp {
         const minute = isToday && hour === now.getHours()
           ? Math.floor(Math.random() * (now.getMinutes() + 1))
           : Math.floor(Math.random() * 60);
-        const temp = 26 + Math.random() * 7 + (hour - 12) * 0.2;
-        const hum = 45 + Math.random() * 30;
+        const temp = 26 + Math.random() * 14 + (hour - 12) * 0.3;
+        const hum = 50 + Math.random() * 40;
         const ts = new Date(dayBase);
         ts.setHours(hour, minute);
         const hi = this.calculateHeatIndex(temp, hum);
@@ -6236,7 +4865,6 @@ class SchoolHeatApp {
 
   switchTab(tabId, scrollToTop = true) {
     if (!document.getElementById('tab-' + tabId)) return;
-    if (this.mapLocationPickMode && tabId !== 'map') this.clearMapLocationPicker();
     this.currentTab = tabId;
     document.documentElement.setAttribute('data-active-tab', tabId);
     document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
@@ -6270,6 +4898,10 @@ class SchoolHeatApp {
         this.renderMap();
         this.applyMapZoom();
         this.syncMapPins();
+        const img = document.getElementById('map-img');
+        if (img && !img.src && img.dataset.attempt === '0') {
+          img.src = 'assets/campus-map.jpg';
+        }
       }, 100);
     }
     if (tabId === 'dashboard') {
@@ -6475,14 +5107,6 @@ class SchoolHeatApp {
 
   }
 
-  applyTextSize() {
-    const percent = normalizeTextSize(this.settings.textSize);
-    this.settings.textSize = percent;
-    document.documentElement.dataset.textSize = String(percent);
-    document.documentElement.style.setProperty('--text-size-scale', String(percent / 100));
-    this.updateManualLinks();
-  }
-
   applyTheme() {
     const themeColor = document.querySelector('meta[name="theme-color"]');
     document.documentElement.setAttribute(
@@ -6498,7 +5122,6 @@ class SchoolHeatApp {
       themeColor?.setAttribute('content', '#f4f1e7');
     }
     this.applyAccentPalette();
-    this.updateManualLinks();
   }
 
   showDistributionSummary() {
@@ -6519,13 +5142,13 @@ class SchoolHeatApp {
       return;
     }
     if (!forecast || forecast.length === 0) {
-      this.toast('The published 60-minute forecast is not available yet', 'warning');
+      this.toast('Not enough same-location history for a 30-minute forecast yet', 'warning');
       return;
     }
     const prediction = forecast[0];
     const time = prediction.date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
     const hazardous = prediction.status === 'danger' || prediction.status === 'extreme';
-    this.toast(`60-minute forecast (${time}): ${prediction.value.toFixed(1)}°C — ${STATUS_LABELS[prediction.status]}`, hazardous ? 'error' : 'info');
+    this.toast(`30-minute forecast (${time}): ${prediction.value.toFixed(1)}°C — ${STATUS_LABELS[prediction.status]}`, hazardous ? 'error' : 'info');
   }
 
   testBrowserNotification() {
@@ -6547,9 +5170,8 @@ class SchoolHeatApp {
 
   async generateForecastData() {
     const modelResult = await this.buildForecastComparison();
-    if (!modelResult || modelResult.pending) return [];
+    if (!modelResult) return [];
     const bestModel = this.getBestForecastModel(modelResult);
-    if (!bestModel.result || !Number.isFinite(bestModel.result.value)) return [];
     return [{
       date: modelResult.date,
       value: bestModel.result.value,

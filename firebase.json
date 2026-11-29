@@ -19,7 +19,12 @@
       "**/*.py",
       "**/*.zip",
       "**/*.csv",
-      "**/*.ipynb"
+      "**/*.ipynb",
+      "**/*.docx",
+      "**/*.mp4",
+      "~$*",
+      "/Figure2_30min_reference_style.png",
+      "/Table18_Summary.png"
     ],
     "headers": [
       {

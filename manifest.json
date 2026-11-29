@@ -1,11 +1,11 @@
 {
-  "name": "SchoolHeat Ultimate — TUKLAS 2026",
+  "name": "SchoolHeat — Campus Heat Safety",
   "short_name": "SchoolHeat",
-  "description": "Real-time heat index monitoring",
+  "description": "Clear campus heat conditions and school-day safety guidance",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#0a0a14",
-  "theme_color": "#0a0a14",
+  "background_color": "#111b1a",
+  "theme_color": "#111b1a",
   "orientation": "portrait",
   "icons": [
     { "src": "assets/app-logo.png", "sizes": "192x192", "type": "image/png" },

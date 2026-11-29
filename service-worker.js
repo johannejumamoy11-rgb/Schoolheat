@@ -31,7 +31,7 @@ firebase.messaging().onBackgroundMessage(payload => {
   console.warn('SchoolHeat push notifications require internet access:', error);
 }
 
-const CACHE_NAME = 'schoolheat-v151';
+const CACHE_NAME = 'schoolheat-v104';
 const ASSETS = [
   './',
   './index.html',
@@ -39,30 +39,16 @@ const ASSETS = [
   './locales.js',
   './script.js',
   './cloud_config.js',
-  './forecast.json',
   './manifest.json',
-  './manual/index.html',
-  './manual/APP_OPERATION_MANUAL-en.md',
-  './manual/APP_OPERATION_MANUAL-tl.md',
-  './manual/APP_OPERATION_MANUAL-ceb.md',
-  './manual/APP_OPERATION_MANUAL-war.md',
   './assets/app-logo.png',
-  './assets/mnhs-campus-reference.png',
+  './assets/campus-map.png',
   './assets/school-bg-mobile.jpg'
 ];
 
 self.addEventListener('install', e => {
   self.skipWaiting();
   e.waitUntil(
-    caches.open(CACHE_NAME).then(cache =>
-      Promise.all(ASSETS.map(asset => {
-        const url = new URL(asset, self.registration.scope).href;
-        return fetch(url, { cache: 'reload' }).then(response => {
-          if (!response.ok) throw new Error(`Cannot cache ${url}: ${response.status}`);
-          return cache.put(url, response);
-        });
-      }))
-    )
+    caches.open(CACHE_NAME).then(cache => cache.addAll(ASSETS.map(asset => new URL(asset, self.registration.scope))))
   );
 });
 
@@ -85,28 +71,7 @@ self.addEventListener('notificationclick', event => {
 });
 
 self.addEventListener('fetch', e => {
-  const requestUrl = new URL(e.request.url);
-  if (requestUrl.origin !== self.location.origin) return;
-  if (requestUrl.pathname.endsWith('/forecast.json')) {
-    e.respondWith(
-      fetch(e.request, { cache: 'reload' }).then(response => {
-        if (response.ok) {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then(cache => cache.put(requestUrl.href, copy));
-        }
-        return response;
-      }).catch(() => caches.match(requestUrl.href).then(cached => cached || new Response(
-        JSON.stringify({
-          schemaVersion: 1,
-          status: 'pending',
-          horizonMinutes: 60,
-          message: 'Offline: the published forecast could not be loaded.'
-        }),
-        { headers: { 'Content-Type': 'application/json' } }
-      )))
-    );
-    return;
-  }
+  if (new URL(e.request.url).origin !== self.location.origin) return;
   e.respondWith(
     caches.match(e.request).then(response => {
       if (response) return response;

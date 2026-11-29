@@ -1,0 +1,27 @@
+﻿# Dependencies
+**/node_modules/
+**/.venv/
+**/__pycache__/
+
+# Caches / local tooling
+.cursor/
+.vscode/
+.firebase/
+*.log
+
+# Large generated media and Office lock files
+*.mp4
+*.zip
+~$*
+*.tmp
+
+# Superseded paper drafts (the published paper is in paper/)
+SCHOOLHEAT PAPER.docx
+SCHOOLHEAT_PAPER_30min.docx
+SCHOOLHEAT_PAPER_30min_FINAL.docx
+SCHOOLHEAT_PAPER_30min_FINAL.tmp.docx
+SCHOOLHEAT_PAPER_30min_FINAL_v3.docx
+
+# OS files
+.DS_Store
+Thumbs.db
