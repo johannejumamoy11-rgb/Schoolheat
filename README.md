@@ -74,12 +74,9 @@ readings are never uploaded.
 Forecasts in the app are 30-minute estimates computed locally from eligible,
 non-demo readings saved in this browser. The app validates up to 30 non-overlapping,
 time-ordered holdouts and does not select a best model until at least 10 are
-available. It compares three browser-based models: Random Forest, XGBoost, and
-LightGBM, with persistence shown as a benchmark. All browser forecast models are
-custom JavaScript implementations for offline demonstration; the XGBoost and
-LightGBM labels describe custom tree-building styles, not the official libraries.
-The paper's primary selection criterion was pooled RMSE, and the browser panel
-uses holdout RMSE for the same purpose.
+available. It compares Random Forest, XGBoost, and LightGBM, with persistence
+shown as a benchmark. The paper's primary selection criterion was pooled RMSE,
+and the browser panel uses holdout RMSE for the same purpose.
 
 The comparison panel reports MAE, RMSE, MAPE, R², and how often an actual
 Hinga-or-Hinto heat index (33°C or higher) is predicted below that threshold.

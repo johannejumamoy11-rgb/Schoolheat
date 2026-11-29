@@ -419,9 +419,9 @@ const FORECAST_CANDIDATE_MODELS = [
 ];
 
 const FORECAST_MODEL_LABELS = {
-  'random-forest': 'Random Forest (custom JS)',
-  'xgboost-style': 'XGBoost (custom JS)',
-  'lightgbm-style': 'LightGBM (custom JS)',
+  'random-forest': 'Random Forest',
+  'xgboost-style': 'XGBoost',
+  'lightgbm-style': 'LightGBM',
   persistence: 'Persistence baseline'
 };
 

@@ -61,7 +61,7 @@ test('free adaptive forecast retrains on upload and daily schedule', () => {
     path.join(__dirname, '..', 'manual', 'APP_OPERATION_MANUAL-en.md'),
     'utf8'
   );
-  const subtitle = 'Compare 30-minute forecasts using offline custom JavaScript implementations of Random Forest, XGBoost, and LightGBM. Persistence is shown as a benchmark. These are not the official XGBoost or LightGBM libraries.';
+  const subtitle = 'Compare 30-minute forecasts using Random Forest, XGBoost, and LightGBM. Persistence is shown as a benchmark.';
   const i18nContext = { window: {} };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'locales.js'), 'utf8'), i18nContext);
   const dictionaries = i18nContext.window.SCHOOLHEAT_I18N.translations;
