@@ -418,14 +418,10 @@ const FORECAST_CANDIDATE_MODELS = [
   'lightgbm-style'
 ];
 
-const FORECAST_DEFAULT_MODEL = 'xgboost-style';
-const FORECAST_HORIZON_MINUTES = 60;
-const FORECAST_MIN_HOLDOUTS = 10;
-
 const FORECAST_MODEL_LABELS = {
-  'random-forest': 'Random Forest (Python)',
-  'xgboost-style': 'XGBoost (Python)',
-  'lightgbm-style': 'LightGBM (Python)',
+  'random-forest': 'Random Forest (custom JS)',
+  'xgboost-style': 'XGBoost (custom JS)',
+  'lightgbm-style': 'LightGBM (custom JS)',
   persistence: 'Persistence baseline'
 };
 
@@ -3766,41 +3762,40 @@ class SchoolHeatApp {
       if (actionLabel) actionLabel.textContent = this.translateText(label);
       if (action) action.onclick = () => this.switchTab(tab);
     };
-    const showEmpty = (title, detail, ariaLabel) => {
+
+    const historyData = this.getMinuteForecastHistory();
+    const current = historyData.history[historyData.history.length - 1];
+    const now = Date.now();
+    if (current) {
+      const forecastAge = now - current.minute * 60000;
+      if (!Number.isFinite(forecastAge) ||
+        forecastAge > STALE_READING_AFTER_MS ||
+        forecastAge < -2 * 60000 ||
+        (current.minute + 30) * 60000 <= now) {
+        empty.hidden = false;
+        content.hidden = true;
+        if (emptyTitle) emptyTitle.textContent = this.translateText('No recent sensor reading');
+        if (emptyDetail) {
+          emptyDetail.textContent = this.translateText('The last real reading is too old. Sync the sensor for a new forecast.');
+        }
+        setAction('Open Sensor Monitor', 'monitor');
+        canvas.setAttribute('aria-label', 'A forecast is unavailable because there is no recent sensor reading.');
+        return;
+      }
+    }
+
+    const forecast = await this.buildForecastComparison(historyData);
+    if (this.currentTab !== 'dashboard') return;
+    const best = forecast ? this.getBestForecastModel(forecast) : null;
+    if (!forecast || !best?.result || !Number.isFinite(best.result.value)) {
       empty.hidden = false;
       content.hidden = true;
-      if (emptyTitle) emptyTitle.textContent = this.translateText(title);
-      if (emptyDetail) emptyDetail.textContent = this.translateText(detail);
+      if (emptyTitle) emptyTitle.textContent = this.translateText('Forecast unavailable');
+      if (emptyDetail) {
+        emptyDetail.textContent = this.translateText('At least 12 complete same-location examples from non-demo readings are needed. No prediction is shown until the data supports one.');
+      }
       setAction('View forecast details', 'forecast');
-      canvas.setAttribute('aria-label', ariaLabel);
-    };
-
-    const forecast = await this.buildForecastComparison();
-    if (this.currentTab !== 'dashboard') return;
-    if (!forecast) {
-      showEmpty(
-        'Forecast unavailable',
-        'The published 60-minute forecast could not be loaded. Open the Forecast tab for details.',
-        'A forecast is unavailable because the published forecast file could not be loaded.'
-      );
-      return;
-    }
-    if (forecast.pending) {
-      showEmpty(
-        'Forecast not generated',
-        forecast.message || 'The scheduled Python forecast has not run yet.',
-        'The scheduled Python forecast has not been generated yet.'
-      );
-      return;
-    }
-
-    const best = this.getBestForecastModel(forecast);
-    if (!best?.result || !Number.isFinite(best.result.value)) {
-      showEmpty(
-        'Forecast unavailable',
-        'The published forecast does not contain a usable 60-minute prediction.',
-        'The published forecast does not contain a usable prediction.'
-      );
+      canvas.setAttribute('aria-label', 'Forecast unavailable because there is not enough eligible data.');
       return;
     }
 
@@ -3818,14 +3813,9 @@ class SchoolHeatApp {
       statusElement.className = `status-pill ${status || 'nodata'}`;
     }
     if (model) {
-      const score = best.metric && Number.isFinite(best.metric.rmse)
-        ? ` · RMSE ${best.metric.rmse.toFixed(1)}°C · MAPE ${Number.isFinite(best.metric.mape) ? `${best.metric.mape.toFixed(1)}%` : 'n/a'}`
-        : '';
-      const provisional = !best.metric || best.metric.samples < FORECAST_MIN_HOLDOUTS
-        ? ' · provisional'
-        : '';
-      const dataDate = forecast.dataEnd ? ` · data through ${this.formatDate(forecast.dataEnd.toISOString())}` : '';
-      model.textContent = `${best.label}${score}${provisional}${dataDate}`;
+      model.textContent = best.metric
+        ? `${best.label} · RMSE ${best.metric.rmse.toFixed(1)}°C`
+        : `${best.label} · no validation score`;
     }
     if (time) time.textContent = `For ${this.formatTime(forecast.date.toISOString())}`;
 
@@ -3859,8 +3849,8 @@ class SchoolHeatApp {
     const minimum = Math.min(...values) - 1;
     const maximum = Math.max(...values) + 1;
     const valueRange = Math.max(maximum - minimum, 2);
-    const firstMinute = forecast.current.minute - FORECAST_HORIZON_MINUTES;
-    const x = minute => padding.left + ((minute - firstMinute) / (FORECAST_HORIZON_MINUTES * 2)) * chartWidth;
+    const firstMinute = forecast.current.minute - 30;
+    const x = minute => padding.left + ((minute - firstMinute) / 60) * chartWidth;
     const y = value => padding.top + ((maximum - value) / valueRange) * chartHeight;
 
     context.clearRect(0, 0, width, height);
@@ -3897,7 +3887,7 @@ class SchoolHeatApp {
     context.beginPath();
     context.setLineDash([5, 4]);
     context.moveTo(x(currentPoint.minute), y(currentPoint.value));
-    context.lineTo(x(forecast.current.minute + FORECAST_HORIZON_MINUTES), y(prediction.value));
+    context.lineTo(x(forecast.current.minute + 30), y(prediction.value));
     context.strokeStyle = predictionColor;
     context.lineWidth = 2.5;
     context.stroke();
@@ -3905,7 +3895,7 @@ class SchoolHeatApp {
 
     [
       { minute: currentPoint.minute, value: currentPoint.value, color: chartLine },
-      { minute: forecast.current.minute + FORECAST_HORIZON_MINUTES, value: prediction.value, color: predictionColor }
+      { minute: forecast.current.minute + 30, value: prediction.value, color: predictionColor }
     ].forEach(point => {
       context.beginPath();
       context.arc(x(point.minute), y(point.value), 3.5, 0, Math.PI * 2);
@@ -3916,12 +3906,12 @@ class SchoolHeatApp {
     context.textAlign = 'center';
     context.textBaseline = 'top';
     context.fillStyle = chartLabel;
-    context.fillText(`−${FORECAST_HORIZON_MINUTES} min`, padding.left, height - 15);
+    context.fillText('−30 min', padding.left, height - 15);
     context.fillText('Now', x(forecast.current.minute), height - 15);
-    context.fillText(`+${FORECAST_HORIZON_MINUTES} min`, width - padding.right, height - 15);
+    context.fillText('+30 min', width - padding.right, height - 15);
     canvas.setAttribute(
       'aria-label',
-      `Recorded Heat Index is ${forecast.current.value.toFixed(1)} degrees Celsius at ${forecast.location}; the ${FORECAST_HORIZON_MINUTES}-minute forecast for ${this.formatTime(forecast.date.toISOString())} is ${prediction.value.toFixed(1)} degrees Celsius. ${forecast.dataEnd ? `Based on data through ${this.formatDate(forecast.dataEnd.toISOString())}.` : ''}`
+      `Recorded Heat Index is ${forecast.current.value.toFixed(1)} degrees Celsius at ${forecast.location}; the forecast for ${this.formatTime(forecast.date.toISOString())} is ${prediction.value.toFixed(1)} degrees Celsius.`
     );
   }
 
@@ -4335,23 +4325,15 @@ class SchoolHeatApp {
     if (query.includes('forecast') || query.includes('prediction')) {
       const result = await this.buildForecastComparison();
       if (!result) {
-        return 'No forecast is available. The published 60-minute Python forecast could not be loaded.';
+        return 'No forecast is available. The existing model needs at least 12 complete same-location, non-demo 30-minute examples; gaps can extend the collection period.';
       }
-      if (result.pending) return result.message || 'The scheduled Python forecast has not run yet.';
       const best = this.getBestForecastModel(result);
       const metric = best.metric;
-      const provisional = !metric || metric.samples < FORECAST_MIN_HOLDOUTS;
       const generatedAt = result.generatedAt ? this.formatTime(result.generatedAt.toISOString()) : 'not recorded';
       const estimate = `${best.label} predicts ${best.result.value.toFixed(1)}°C Heat Index at ${this.formatTime(result.date.toISOString())} for ${result.location}.`;
-      let evaluation = 'There are not yet enough holdout samples to report validated model performance; this selection is provisional.';
-      if (metric) {
-        const period = metric.evaluationStart && metric.evaluationEnd
-          ? `from ${this.formatTime(metric.evaluationStart.toISOString())} to ${this.formatTime(metric.evaluationEnd.toISOString())}`
-          : 'over an unavailable period';
-        const mape = Number.isFinite(metric.mape) ? `${metric.mape.toFixed(1)}%` : 'not defined';
-        evaluation = `Selection used equal-weight RMSE and MAPE ranks over ${metric.samples} non-overlapping 60-minute holdout(s) ${period}; RMSE was ${metric.rmse.toFixed(2)}°C and MAPE was ${mape}.`;
-        if (provisional) evaluation += ` Fewer than ${FORECAST_MIN_HOLDOUTS} holdouts are available, so this selection is provisional.`;
-      }
+      const evaluation = metric
+        ? `Walk-forward evaluation used ${metric.samples} holdout sample(s) from ${this.formatTime(metric.evaluationStart.toISOString())} to ${this.formatTime(metric.evaluationEnd.toISOString())}; RMSE was ${metric.rmse.toFixed(2)}°C, the paper's primary selection criterion.`
+        : 'There are not yet enough holdout samples to report validated model performance; this selection is provisional.';
       return `${estimate} Forecast generated ${generatedAt}. ${evaluation} This is a prediction, not a measured value or official safety decision.`;
     }
 
@@ -5141,16 +5123,12 @@ class SchoolHeatApp {
   }
 
   fitForecastModel(modelName, examples, seed) {
-    const features = examples.map(example => modelName === 'mlr'
-      ? this.getExtendedMlrFeatures(example.features)
-      : example.features);
+    const features = examples.map(example => example.features);
     const targets = examples.map(example => example.target);
     if (modelName === 'persistence') return () => 0;
-    if (modelName === 'random-forest') return this.trainRandomForest(features, targets, seed);
     if (modelName === 'xgboost-style') return this.trainGradientBoostedTrees(features, targets);
     if (modelName === 'lightgbm-style') return this.trainLeafwiseGradientBoostedTrees(features, targets);
-    if (modelName === 'svr') return this.trainLinearSupportVectorRegression(features, targets);
-    return this.trainExtendedMlr(features, targets);
+    return this.trainRandomForest(features, targets, seed);
   }
 
   getForecastExamples(history, byMinute) {
@@ -5206,9 +5184,7 @@ class SchoolHeatApp {
       const seed = this.getForecastSeed(training);
       modelNames.forEach(modelName => {
         const predict = this.fitForecastModel(modelName, training, seed);
-        const features = modelName === 'mlr'
-          ? this.getExtendedMlrFeatures(example.features)
-          : example.features;
+        const features = example.features;
         const targets = training.map(sample => sample.target);
         const predictedDelta = predict(features);
         const boundedDelta = modelName === 'persistence'
@@ -5277,7 +5253,7 @@ class SchoolHeatApp {
     const latestFeatures = this.getForecastFeatures(byMinute, anchorMinute);
     if (!latestFeatures) return null;
     const training = examples.slice(-180);
-    const features = modelName === 'mlr' ? this.getExtendedMlrFeatures(latestFeatures) : latestFeatures;
+    const features = latestFeatures;
     const predict = this.fitForecastModel(modelName, training, this.getForecastSeed(training));
     const value = this.predictForecastValue(predict, features, latest.value, training);
     const date = new Date((anchorMinute + 30) * 60000);
@@ -5290,112 +5266,7 @@ class SchoolHeatApp {
     };
   }
 
-  normalizePublishedForecast(payload) {
-    if (!payload || typeof payload !== 'object') return null;
-    const parsed = value => value ? new Date(value) : null;
-    if (payload.status === 'pending') {
-      return {
-        published: true,
-        pending: true,
-        message: String(payload.message || 'The scheduled Python forecast has not run yet.'),
-        horizonMinutes: payload.horizonMinutes ?? null,
-        generatedAt: parsed(payload.generatedAt)
-      };
-    }
-    if (payload.status !== 'ready' || payload.horizonMinutes !== FORECAST_HORIZON_MINUTES) return null;
-
-    const currentDate = parsed(payload.current?.date);
-    const forecastDate = parsed(payload.forecast?.date || payload.forecast?.[0]?.date);
-    const currentValue = Number(payload.current?.value);
-    if (!currentDate || !forecastDate || !Number.isFinite(currentValue)) return null;
-
-    const history = (Array.isArray(payload.history) ? payload.history : []).map(point => {
-      const date = parsed(point.date);
-      const value = Number(point.value);
-      if (!date || !Number.isFinite(value)) return null;
-      return { minute: Math.floor(date.getTime() / 60000), date, value };
-    }).filter(Boolean).sort((a, b) => a.minute - b.minute);
-
-    const models = {};
-    for (const name of FORECAST_CANDIDATE_MODELS) {
-      const value = Number(payload.models?.[name]?.value);
-      if (!Number.isFinite(value)) return null;
-      const rawStatus = payload.models[name].status;
-      models[name] = {
-        value,
-        status: STATUS_LABELS[rawStatus] ? rawStatus : this.getStatus(value)
-      };
-    }
-
-    const metrics = {};
-    for (const name of [...FORECAST_CANDIDATE_MODELS, 'persistence']) {
-      const metric = payload.metrics?.[name];
-      if (!metric) continue;
-      metrics[name] = {
-        mae: Number.isFinite(Number(metric.mae)) ? Number(metric.mae) : null,
-        rmse: Number.isFinite(Number(metric.rmse)) ? Number(metric.rmse) : null,
-        mape: Number.isFinite(Number(metric.mape)) ? Number(metric.mape) : null,
-        r2: Number.isFinite(Number(metric.r2)) ? Number(metric.r2) : null,
-        samples: Number.isFinite(Number(metric.samples)) ? Number(metric.samples) : 0,
-        hazardMisses: Number.isFinite(Number(metric.hazardMisses)) ? Number(metric.hazardMisses) : 0,
-        hazardSamples: Number.isFinite(Number(metric.hazardSamples)) ? Number(metric.hazardSamples) : 0,
-        hazardMissRate: Number.isFinite(Number(metric.hazardMissRate)) ? Number(metric.hazardMissRate) : null,
-        evaluationStart: parsed(metric.evaluationStart),
-        evaluationEnd: parsed(metric.evaluationEnd)
-      };
-    }
-
-    return {
-      published: true,
-      pending: false,
-      status: 'ready',
-      horizonMinutes: FORECAST_HORIZON_MINUTES,
-      generatedAt: parsed(payload.generatedAt),
-      dataStart: parsed(payload.dataStart),
-      dataEnd: parsed(payload.dataEnd) || currentDate,
-      sourceFile: String(payload.sourceFile || ''),
-      deviceId: String(payload.deviceId || ''),
-      location: String(payload.location || 'Classroom device'),
-      locationNote: String(payload.locationNote || ''),
-      current: { minute: Math.floor(currentDate.getTime() / 60000), date: currentDate, value: currentValue },
-      date: forecastDate,
-      history,
-      models,
-      metrics,
-      bestModel: FORECAST_CANDIDATE_MODELS.includes(payload.bestModel) ? payload.bestModel : null,
-      trainingSamples: Number.isFinite(Number(payload.trainingSamples)) ? Number(payload.trainingSamples) : 0
-    };
-  }
-
-  async fetchPublishedForecast() {
-    const base = document.baseURI || (typeof window !== 'undefined' ? window.location?.href : null) || './';
-    const url = new URL('./forecast.json', base);
-    url.searchParams.set('v', String(Date.now()));
-    const response = await fetch(url.href, { cache: 'reload' });
-    if (!response.ok) return null;
-    return this.normalizePublishedForecast(await response.json());
-  }
-
-  async loadPublishedForecast() {
-    const maxAge = 5 * 60 * 1000;
-    if (this.publishedForecastCache && Date.now() - this.publishedForecastCache.at < maxAge) {
-      return this.publishedForecastCache.value;
-    }
-    let value = null;
-    try {
-      value = await this.fetchPublishedForecast();
-    } catch (error) {
-      console.warn('Published forecast unavailable:', error.message);
-    }
-    this.publishedForecastCache = { at: Date.now(), value };
-    return value;
-  }
-
-  async buildForecastComparison() {
-    return this.loadPublishedForecast();
-  }
-
-  async buildLegacyForecastComparison(historyData = this.getMinuteForecastHistory()) {
+  async buildForecastComparison(historyData = this.getMinuteForecastHistory()) {
     const { location, history, byMinute } = historyData;
     if (history.length === 0) return null;
     const current = history[history.length - 1];
@@ -5416,9 +5287,7 @@ class SchoolHeatApp {
     const calculation = (async () => {
       const models = {};
       for (const modelName of FORECAST_CANDIDATE_MODELS) {
-        const modelFeatures = modelName === 'mlr'
-          ? this.getExtendedMlrFeatures(latestFeatures)
-          : latestFeatures;
+        const modelFeatures = latestFeatures;
         const predict = this.fitForecastModel(modelName, training, seed);
         const value = this.predictForecastValue(predict, modelFeatures, current.value, training);
         models[modelName] = { value, status: this.getStatus(value) };
@@ -5435,7 +5304,7 @@ class SchoolHeatApp {
         models,
         metrics: await this.evaluateForecastModels(examples)
       };
-      if (this.forecastComparisonCache !== cacheEntry) return this.buildLegacyForecastComparison();
+      if (this.forecastComparisonCache !== cacheEntry) return this.buildForecastComparison();
       cacheEntry.result = result;
       cacheEntry.promise = null;
       return result;
@@ -5449,36 +5318,16 @@ class SchoolHeatApp {
   }
 
   getBestForecastModel(modelResult) {
-    const compare = (left, right) => left < right ? -1 : left > right ? 1 : 0;
-    const mapeOf = metric => Number.isFinite(metric.mape) ? metric.mape : Number.POSITIVE_INFINITY;
-    const withRmse = Object.entries(modelResult.metrics || {})
+    const scoredModels = Object.entries(modelResult.metrics)
       .filter(([name, metric]) =>
-        FORECAST_CANDIDATE_MODELS.includes(name) && Number.isFinite(metric.rmse));
-    const withBoth = withRmse.filter(([, metric]) => Number.isFinite(metric.mape));
-    const pool = withBoth.length ? withBoth : withRmse;
-    const rmseOrder = [...pool].sort((a, b) =>
-      a[1].rmse - b[1].rmse || compare(mapeOf(a[1]), mapeOf(b[1])));
-    const mapeOrder = [...pool].sort((a, b) =>
-      compare(mapeOf(a[1]), mapeOf(b[1])) || a[1].rmse - b[1].rmse);
-    const rankOf = (order, name) => {
-      const index = order.findIndex(([candidate]) => candidate === name);
-      return index < 0 ? pool.length : index;
-    };
-    const combinedRank = name => rankOf(rmseOrder, name) + rankOf(mapeOrder, name);
-    const ranked = [...pool].sort((a, b) =>
-      combinedRank(a[0]) - combinedRank(b[0])
-      || a[1].rmse - b[1].rmse
-      || compare(mapeOf(a[1]), mapeOf(b[1])));
-    const preferred = FORECAST_CANDIDATE_MODELS.includes(modelResult.bestModel) ? modelResult.bestModel : null;
-    const selected = preferred && pool.find(([name]) => name === preferred)
-      || ranked[0]
-      || [FORECAST_DEFAULT_MODEL, null];
-    const [name, metric] = selected;
+        FORECAST_CANDIDATE_MODELS.includes(name) && metric.samples >= 10 && Number.isFinite(metric.rmse))
+      .sort((a, b) => a[1].rmse - b[1].rmse);
+    const name = scoredModels[0]?.[0] || 'random-forest';
     return {
       name,
-      label: FORECAST_MODEL_LABELS[name] || name,
-      result: modelResult.models?.[name] || null,
-      metric: metric || null
+      label: FORECAST_MODEL_LABELS[name],
+      result: modelResult.models[name],
+      metric: scoredModels[0]?.[1] || null
     };
   }
 
@@ -5537,23 +5386,23 @@ class SchoolHeatApp {
       return;
     }
     const badge = document.getElementById('forecast-badge');
-    const showForecastEmpty = (message, chartText) => {
+    if (!modelResult) {
       const generatedAt = document.getElementById('forecast-generated-at');
       if (generatedAt) generatedAt.textContent = 'Forecast generation time unavailable';
       ctx.fillStyle = chartLabel;
       ctx.font = '12px Inter, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(chartText, w / 2, h / 2);
+      ctx.fillText('More same-location readings needed', w / 2, h / 2);
       const summary = document.getElementById('forecast-summary');
       if (summary) summary.innerHTML = `
         <div class="empty-state compact">
-          <div class="empty-desc">${this.escapeHTML(message)}</div>
+          <div class="empty-desc">The models need at least 12 complete 30-minute examples. With readings every 5 minutes, collect at the same location for about 115 minutes (roughly 2 hours) before the first forecast is available. Gaps in readings may extend this time.</div>
         </div>`;
       const cards = document.getElementById('forecast-cards');
       if (cards) cards.innerHTML = '';
       const comparison = document.getElementById('forecast-comparison');
-      if (comparison) comparison.innerHTML = `<div class="forecast-accuracy-empty">${this.escapeHTML(message)}</div>`;
+      if (comparison) comparison.innerHTML = '<div class="forecast-accuracy-empty">At least 12 complete 30-minute examples from non-demo readings are needed for a forecast. App-generated demo readings are excluded.</div>';
       const bestBadge = document.getElementById('forecast-best-badge');
       if (bestBadge) bestBadge.textContent = 'Accuracy not measured';
       const bestModelName = document.getElementById('forecast-best-model-name');
@@ -5562,16 +5411,6 @@ class SchoolHeatApp {
       if (legend) legend.textContent = 'Best model prediction';
       if (badge) badge.textContent = 'Best prediction';
       if (tooltip) tooltip.classList.remove('visible');
-    };
-    if (!modelResult) {
-      showForecastEmpty(
-        'The published 60-minute forecast could not be loaded. Check that forecast.json is available and try again.',
-        'Published forecast unavailable'
-      );
-      return;
-    }
-    if (modelResult.pending) {
-      showForecastEmpty(modelResult.message || 'The scheduled Python forecast has not run yet.', 'Forecast not generated');
       return;
     }
 
@@ -5579,10 +5418,10 @@ class SchoolHeatApp {
     const generatedAt = document.getElementById('forecast-generated-at');
     if (generatedAt) generatedAt.textContent = `Generated ${this.formatTime(modelResult.generatedAt.toISOString())}`;
     const modelName = bestModel.name;
-    const isProvisional = !bestModel.metric || bestModel.metric.samples < FORECAST_MIN_HOLDOUTS;
+    const isMeasuredBest = Boolean(bestModel.metric);
     const bestModelName = document.getElementById('forecast-best-model-name');
     if (bestModelName) bestModelName.textContent = bestModel.label;
-    if (badge) badge.textContent = `${bestModel.label} · ${isProvisional ? 'Provisional' : 'Best so far'}`;
+    if (badge) badge.textContent = `${bestModel.label} · ${isMeasuredBest ? 'Best so far' : 'Provisional'}`;
     const forecast = modelResult.models[modelName];
     const anchorMinute = modelResult.current.minute;
     const allValues = [
@@ -5597,7 +5436,7 @@ class SchoolHeatApp {
     }
     const step = 2;
     const niceRange = maxVal - minVal || 1;
-    const xForMinute = minute => pad.left + ((minute - anchorMinute + FORECAST_HORIZON_MINUTES) / (FORECAST_HORIZON_MINUTES * 2)) * chartW;
+    const xForMinute = minute => pad.left + ((minute - anchorMinute + 30) / 60) * chartW;
     const yForValue = value => pad.top + chartH - ((value - minVal) / niceRange) * chartH;
 
     ctx.strokeStyle = chartGrid;
@@ -5624,7 +5463,7 @@ class SchoolHeatApp {
     ctx.lineWidth = 1;
     ctx.stroke();
 
-    const timeLabels = [-60, -45, -30, -15, 0, 15, 30, 45, 60];
+    const timeLabels = [-30, -20, -10, 0, 10, 20, 30];
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
     ctx.fillStyle = chartLabel;
@@ -5661,7 +5500,7 @@ class SchoolHeatApp {
       date: modelResult.current.date
     };
     const forecastPoint = {
-      x: xForMinute(anchorMinute + FORECAST_HORIZON_MINUTES),
+      x: xForMinute(anchorMinute + 30),
       y: yForValue(forecast.value),
       val: forecast.value,
       status: forecast.status,
@@ -5698,8 +5537,8 @@ class SchoolHeatApp {
     if (cardsEl) {
       cardsEl.innerHTML = `
         <div class="forecast-day model-comparison-card selected">
-          <div class="forecast-day-name">${bestModel.label}${isProvisional ? ' · Provisional' : ' · Best so far'}</div>
-          <div class="forecast-day-date">+${FORECAST_HORIZON_MINUTES} min · ${modelResult.date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</div>
+          <div class="forecast-day-name">${bestModel.label}${isMeasuredBest ? ' · Best so far' : ' · Provisional'}</div>
+          <div class="forecast-day-date">+30 min · ${modelResult.date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</div>
           <div class="forecast-day-temp ${forecast.status}">${forecast.value.toFixed(1)}°C</div>
           <div class="forecast-day-label ${forecast.status}">${STATUS_LABELS[forecast.status]}</div>
         </div>
@@ -5713,24 +5552,14 @@ class SchoolHeatApp {
           <span>Current: <strong>${modelResult.current.value.toFixed(1)}°C</strong></span>
           <span>Best prediction: <strong style="color:${predictionColor}">${forecast.value.toFixed(1)}°C</strong></span>
         </div>
-        <div style="margin-top:6px;font-size:0.72rem;color:var(--text-muted);">${bestModel.label} predicts ${FORECAST_HORIZON_MINUTES} minutes ahead for ${this.escapeHTML(modelResult.location || 'the current location')} using ${modelResult.trainingSamples} complete examples. ${modelResult.dataEnd ? `Source data ends ${this.formatDate(modelResult.dataEnd.toISOString())}.` : ''}${modelResult.locationNote ? ` ${this.escapeHTML(modelResult.locationNote)}` : ''}</div>
+        <div style="margin-top:6px;font-size:0.72rem;color:var(--text-muted);">${bestModel.label} uses the latest ${modelResult.trainingSamples} same-location examples at ${this.escapeHTML(modelResult.location || 'the current location')} to predict 30 minutes ahead.</div>
       `;
     }
 
     const bestBadge = document.getElementById('forecast-best-badge');
-    if (bestBadge) {
-      if (bestModel.metric) {
-        const mape = Number.isFinite(bestModel.metric.mape)
-          ? ` · MAPE ${bestModel.metric.mape.toFixed(1)}%`
-          : '';
-        const badgeTitle = isProvisional
-          ? 'Provisional combined RMSE + MAPE rank'
-          : 'Lowest combined RMSE + MAPE rank';
-        bestBadge.textContent = `${badgeTitle} (${bestModel.metric.samples} samples): ${bestModel.label} · RMSE ${bestModel.metric.rmse.toFixed(2)}°C${mape}`;
-      } else {
-        bestBadge.textContent = `At least ${FORECAST_MIN_HOLDOUTS} holdout samples needed · showing provisional ${FORECAST_MODEL_LABELS[FORECAST_DEFAULT_MODEL]}`;
-      }
-    }
+    if (bestBadge) bestBadge.textContent = bestModel.metric
+      ? `Lowest holdout RMSE (${bestModel.metric.samples} samples): ${bestModel.label} · ${bestModel.metric.rmse.toFixed(2)}°C`
+      : `At least 10 holdout samples needed · showing provisional ${FORECAST_MODEL_LABELS['random-forest']}`;
     const legend = document.getElementById('forecast-best-legend');
     if (legend) legend.textContent = `${bestModel.label} prediction`;
     const comparison = document.getElementById('forecast-comparison');
@@ -5739,17 +5568,21 @@ class SchoolHeatApp {
       const evaluationPeriod = evaluationMetric?.evaluationStart && evaluationMetric?.evaluationEnd
         ? ` Evaluation period: ${this.formatTime(evaluationMetric.evaluationStart.toISOString())} to ${this.formatTime(evaluationMetric.evaluationEnd.toISOString())}.`
         : ' Evaluation period unavailable because no holdout samples were generated.';
-      const evaluatedModels = Object.entries(modelResult.metrics || {})
-        .filter(([, metric]) => metric.samples > 0 && Number.isFinite(metric.rmse))
+      const evaluatedModels = Object.entries(modelResult.metrics)
+        .filter(([, metric]) => metric.samples > 0 && Number.isFinite(metric.mae))
         .map(([name, metric]) => {
-          const label = `${modelLabels[name] || name}${name === bestModel.name && bestModel.metric ? ' · Selected by RMSE + MAPE rank' : ''}`;
+          const label = `${modelLabels[name]}${name === bestModel.name && bestModel.metric ? ' · Selected by RMSE' : ''}`;
+          const r2 = Number.isFinite(metric.r2) ? metric.r2.toFixed(2) : 'not defined';
           const mape = Number.isFinite(metric.mape) ? `${metric.mape.toFixed(1)}%` : 'not defined';
-          return `<p class="forecast-accuracy-caption">${label}: RMSE ${metric.rmse.toFixed(2)}°C · MAPE ${mape}.</p>`;
+          const hazardRate = metric.hazardSamples
+            ? ` (${(metric.hazardMissRate * 100).toFixed(1)}%)`
+            : ' (no Hinga/Hinto holdout readings)';
+          return `<p class="forecast-accuracy-caption">${label}: MAE ${metric.mae.toFixed(2)}°C · RMSE ${metric.rmse.toFixed(2)}°C · MAPE ${mape} · R² ${r2} · Hinga/Hinto under-predictions ${metric.hazardMisses}/${metric.hazardSamples}${hazardRate}.</p>`;
         }).join('');
-      comparison.innerHTML = `<div class="forecast-accuracy-heading">Walk-forward model comparison <span>Lower RMSE and MAPE is better; selection uses equal-weight ranks.</span></div>
-        <p class="forecast-accuracy-caption">${evaluationMetric?.samples || 0} non-overlapping 60-minute holdouts per model.${evaluationPeriod} Selection ranks each model by RMSE and MAPE; the selected model has the lowest combined rank.</p>
+      comparison.innerHTML = `<div class="forecast-accuracy-heading">Walk-forward model comparison <span>Lower RMSE is primary; MAE, MAPE, and R² are also reported.</span></div>
+        <p class="forecast-accuracy-caption">${evaluationMetric?.samples ?? 0} non-overlapping holdouts per model.${evaluationPeriod} An under-prediction means an actual heat index of at least 33°C was predicted below 33°C.</p>
         ${evaluatedModels}
-        ${isProvisional ? `<div class="forecast-accuracy-empty">Fewer than ${FORECAST_MIN_HOLDOUTS} holdout forecasts are available, so this selection is provisional.</div>` : ''}`;
+        ${bestModel.metric ? '' : '<div class="forecast-accuracy-empty">At least 10 holdout forecasts are required before declaring a best model; the prediction above is provisional.</div>'}`;
     }
 
     if (tooltip) {
@@ -6519,13 +6352,13 @@ class SchoolHeatApp {
       return;
     }
     if (!forecast || forecast.length === 0) {
-      this.toast('The published 60-minute forecast is not available yet', 'warning');
+      this.toast('Not enough same-location history for a 30-minute forecast yet', 'warning');
       return;
     }
     const prediction = forecast[0];
     const time = prediction.date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
     const hazardous = prediction.status === 'danger' || prediction.status === 'extreme';
-    this.toast(`60-minute forecast (${time}): ${prediction.value.toFixed(1)}°C — ${STATUS_LABELS[prediction.status]}`, hazardous ? 'error' : 'info');
+    this.toast(`30-minute forecast (${time}): ${prediction.value.toFixed(1)}°C — ${STATUS_LABELS[prediction.status]}`, hazardous ? 'error' : 'info');
   }
 
   testBrowserNotification() {
@@ -6547,9 +6380,8 @@ class SchoolHeatApp {
 
   async generateForecastData() {
     const modelResult = await this.buildForecastComparison();
-    if (!modelResult || modelResult.pending) return [];
+    if (!modelResult) return [];
     const bestModel = this.getBestForecastModel(modelResult);
-    if (!bestModel.result || !Number.isFinite(bestModel.result.value)) return [];
     return [{
       date: modelResult.date,
       value: bestModel.result.value,

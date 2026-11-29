@@ -14,7 +14,7 @@ assert.match(script, appBootstrap);
 const isolatedScript = script.replace(appBootstrap, '');
 const context = { window: {} };
 vm.runInNewContext(
-  `${isolatedScript}\nglobalThis.SchoolHeatAppForTest = SchoolHeatApp;\nglobalThis.SchoolHeatLocationsForTest = LOCATIONS;\nglobalThis.SchoolHeatStatusColorForTest = getStatusColor;\nglobalThis.SchoolHeatAccessibleAccentForTest = getAccessibleAccent;\nglobalThis.SchoolHeatAccessibleColorForTest = getAccessibleColor;\nglobalThis.SchoolHeatContrastRatioForTest = getContrastRatio;\nglobalThis.SchoolHeatReadableTextColorForTest = getReadableTextColor;\nglobalThis.SchoolHeatCustomPaletteDefaultsForTest = CUSTOM_THEME_COLOR_DEFAULTS;\nglobalThis.SchoolHeatPaletteValidationForTest = getCustomPaletteValidationError;\nglobalThis.SchoolHeatPaletteNormalizationForTest = normalizeCustomPaletteColors;\nglobalThis.SchoolHeatColorPalettesForTest = APP_COLOR_PALETTES;\nglobalThis.SchoolHeatCustomAccentChoicesForTest = CUSTOM_ACCENT_CHOICES;\nglobalThis.SchoolHeatCustomPaletteGeneratorForTest = createCustomPaletteColors;\nglobalThis.SchoolHeatNormalizeTextSizeForTest = normalizeTextSize;globalThis.ForecastCandidatesForTest = FORECAST_CANDIDATE_MODELS;globalThis.ForecastHorizonForTest = FORECAST_HORIZON_MINUTES;globalThis.ForecastDefaultForTest = FORECAST_DEFAULT_MODEL;globalThis.ForecastMinHoldoutsForTest = FORECAST_MIN_HOLDOUTS;`,
+  `${isolatedScript}\nglobalThis.SchoolHeatAppForTest = SchoolHeatApp;\nglobalThis.SchoolHeatLocationsForTest = LOCATIONS;\nglobalThis.SchoolHeatStatusColorForTest = getStatusColor;\nglobalThis.SchoolHeatAccessibleAccentForTest = getAccessibleAccent;\nglobalThis.SchoolHeatAccessibleColorForTest = getAccessibleColor;\nglobalThis.SchoolHeatContrastRatioForTest = getContrastRatio;\nglobalThis.SchoolHeatReadableTextColorForTest = getReadableTextColor;\nglobalThis.SchoolHeatCustomPaletteDefaultsForTest = CUSTOM_THEME_COLOR_DEFAULTS;\nglobalThis.SchoolHeatPaletteValidationForTest = getCustomPaletteValidationError;\nglobalThis.SchoolHeatPaletteNormalizationForTest = normalizeCustomPaletteColors;\nglobalThis.SchoolHeatColorPalettesForTest = APP_COLOR_PALETTES;\nglobalThis.SchoolHeatCustomAccentChoicesForTest = CUSTOM_ACCENT_CHOICES;\nglobalThis.SchoolHeatCustomPaletteGeneratorForTest = createCustomPaletteColors;\nglobalThis.SchoolHeatNormalizeTextSizeForTest = normalizeTextSize;`,
   context
 );
 
@@ -61,19 +61,19 @@ test('free adaptive forecast retrains on upload and daily schedule', () => {
     path.join(__dirname, '..', 'manual', 'APP_OPERATION_MANUAL-en.md'),
     'utf8'
   );
-  const subtitle = 'Adaptive Python models retrain on every uploaded CSV and on a daily schedule, then the app refreshes the published forecast automatically.';
+  const subtitle = 'Compare 30-minute forecasts using offline custom JavaScript implementations of Random Forest, XGBoost, and LightGBM. Persistence is shown as a benchmark. These are not the official XGBoost or LightGBM libraries.';
   const i18nContext = { window: {} };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'locales.js'), 'utf8'), i18nContext);
   const dictionaries = i18nContext.window.SCHOOLHEAT_I18N.translations;
 
-  assert.match(index, /Adaptive Python models retrain on every uploaded CSV and on a daily schedule/);
+  assert.match(index, /30-Minute Forecast|30-minute outlook/);
   assert.match(workflow, /data\/schoolheat_readings\.csv/);
   assert.match(workflow, /cron: '17 2 \* \* \*'/);
   assert.match(workflow, /python scripts\/generate_forecast\.py/);
   assert.match(python, /metrics = evaluate\(train_rows, models\)/);
   assert.match(python, /model\.fit\(x_train, y_train\)/);
   assert.match(script, /startForecastRefreshPolling\(previousGeneratedAt\)/);
-  assert.match(manual, /\*\*60-Minute Forecast\*\* is adaptive/);
+  assert.match(manual, /data-file upload/);
   for (const language of ['tl', 'ceb', 'war']) {
     assert.ok(dictionaries[language][subtitle], `${language} needs the adaptive forecast subtitle`);
   }
@@ -468,7 +468,7 @@ test('uses the active theme color for chart risk statuses', () => {
   }
 });
 
-test('shows the pending published forecast without evaluating local JS models', async () => {
+test('skips model evaluation when the latest eligible forecast reading is stale', () => {
   const forecastApp = Object.create(context.SchoolHeatAppForTest.prototype);
   const attributes = {};
   let selectedTab = '';
@@ -486,264 +486,22 @@ test('shows the pending published forecast without evaluating local JS models', 
   context.document = { getElementById: id => elements[id] || null };
   forecastApp.translateText = text => text;
   forecastApp.switchTab = tab => { selectedTab = tab; };
-  forecastApp.currentTab = 'dashboard';
-  forecastApp.buildForecastComparison = async () => ({
-    published: true,
-    pending: true,
-    message: 'The scheduled Python forecast has not run yet.',
-    horizonMinutes: 60
+  forecastApp.getMinuteForecastHistory = () => ({
+    history: [{ minute: Math.floor((Date.now() - 60 * 60 * 1000) / 60000) }]
   });
-  forecastApp.getBestForecastModel = () => {
-    throw new Error('A pending forecast must not select a local JS model.');
+  forecastApp.buildForecastComparison = () => {
+    throw new Error('A stale reading must not trigger forecast model evaluation.');
   };
 
-  await forecastApp.renderDashboardForecast();
+  forecastApp.renderDashboardForecast();
 
   assert.equal(elements['dashboard-forecast-empty'].hidden, false);
   assert.equal(elements['dashboard-forecast-content'].hidden, true);
-  assert.equal(elements['dashboard-forecast-empty-title'].textContent, 'Forecast not generated');
-  assert.match(elements['dashboard-forecast-empty-detail'].textContent, /Python forecast/);
-  assert.equal(elements['dashboard-forecast-action-label'].textContent, 'View forecast details');
+  assert.equal(elements['dashboard-forecast-empty-title'].textContent, 'No recent sensor reading');
+  assert.equal(elements['dashboard-forecast-action-label'].textContent, 'Open Sensor Monitor');
   elements['dashboard-forecast-action'].onclick();
-  assert.equal(selectedTab, 'forecast');
-  assert.match(attributes['aria-label'], /not been generated/);
-});
-
-test('normalizes the published 60-minute forecast and selects the combined RMSE/MAPE rank', () => {
-  const publishedApp = Object.create(context.SchoolHeatAppForTest.prototype);
-  const now = Date.now();
-  const at = minutes => new Date(now + minutes * 60000).toISOString();
-  const metric = rmse => ({
-    mae: rmse * 0.8,
-    rmse,
-    mape: 2,
-    r2: 0.9,
-    samples: 12,
-    hazardMisses: 0,
-    hazardSamples: 2,
-    hazardMissRate: 0,
-    evaluationStart: at(-720),
-    evaluationEnd: at(-60)
-  });
-  const payload = {
-    schemaVersion: 1,
-    status: 'ready',
-    horizonMinutes: 60,
-    generatedAt: at(0),
-    dataStart: at(-1440),
-    dataEnd: at(0),
-    deviceId: '1',
-    location: 'Classroom device 1',
-    current: { minute: Math.floor(now / 60000), date: at(0), value: 36 },
-    forecast: [{ date: at(60), value: 38, status: 'danger' }],
-    history: [{ minute: Math.floor(now / 60000) - 5, date: at(-5), value: 35.8 }],
-    models: {
-      'random-forest': { value: 37.5, status: 'danger' },
-      'xgboost-style': { value: 38, status: 'danger' },
-      'lightgbm-style': { value: 37.9, status: 'danger' }
-    },
-    bestModel: 'xgboost-style',
-    metrics: {
-      'random-forest': metric(1.2),
-      'xgboost-style': metric(0.9),
-      'lightgbm-style': metric(1.0)
-    },
-    trainingSamples: 900
-  };
-
-  const normalized = publishedApp.normalizePublishedForecast(payload);
-  assert.equal(normalized.published, true);
-  assert.equal(normalized.pending, false);
-  assert.equal(normalized.horizonMinutes, 60);
-  assert.equal(normalized.history.length, 1);
-
-  const best = publishedApp.getBestForecastModel(normalized);
-  assert.equal(best.name, 'xgboost-style');
-  assert.equal(best.label, 'XGBoost (Python)');
-  assert.equal(best.metric.rmse, 0.9);
-});
-
-test('honors the published best model when holdouts are provisional', () => {
-  const provisionalApp = Object.create(context.SchoolHeatAppForTest.prototype);
-  const metric = rmse => ({
-    mae: rmse * 0.8, rmse, mape: 2, r2: 0.8, samples: 9,
-    hazardMisses: 0, hazardSamples: 9, hazardMissRate: 0
-  });
-  const best = provisionalApp.getBestForecastModel({
-    bestModel: 'random-forest',
-    models: {
-      'random-forest': { value: 35.47, status: 'danger' },
-      'xgboost-style': { value: 37.42, status: 'danger' },
-      'lightgbm-style': { value: 37.28, status: 'danger' }
-    },
-    metrics: {
-      'random-forest': metric(2.202),
-      'xgboost-style': metric(2.3325),
-      'lightgbm-style': metric(2.5933)
-    }
-  });
-
-  assert.equal(best.name, 'random-forest');
-  assert.equal(best.label, 'Random Forest (Python)');
-  assert.equal(best.metric.samples, 9);
-  assert.equal(best.result.value, 35.47);
-});
-
-test('uses RMSE and MAPE together when choosing the best model', () => {
-  const rankApp = Object.create(context.SchoolHeatAppForTest.prototype);
-  const metric = (rmse, mape) => ({
-    mae: rmse * 0.8, rmse, mape, r2: 0.9, samples: 12,
-    hazardMisses: 0, hazardSamples: 2, hazardMissRate: 0
-  });
-  const best = rankApp.getBestForecastModel({
-    bestModel: 'xgboost-style',
-    models: {
-      'random-forest': { value: 35, status: 'danger' },
-      'xgboost-style': { value: 36, status: 'danger' },
-      'lightgbm-style': { value: 37, status: 'danger' }
-    },
-    metrics: {
-      'random-forest': metric(1.0, 3.0),
-      'xgboost-style': metric(2.0, 1.0),
-      'lightgbm-style': metric(3.0, 2.0)
-    }
-  });
-
-  assert.equal(best.name, 'xgboost-style');
-  assert.equal(best.metric.rmse, 2.0);
-  assert.equal(best.metric.mape, 1.0);
-});
-
-test('publishes a real Python 60-minute forecast job', () => {
-  const root = path.join(__dirname, '..');
-  for (const file of [
-    'forecast.json',
-    'requirements-forecast.txt',
-    'scripts/generate_forecast.py',
-    '.github/workflows/generate-forecast.yml',
-    'data/schoolheat_readings.csv',
-    'data/schoolheat_forecast_source.json'
-  ]) {
-    assert.ok(fs.existsSync(path.join(root, file)), `${file} should exist`);
-  }
-
-  const publishedForecast = JSON.parse(fs.readFileSync(path.join(root, 'forecast.json'), 'utf8'));
-  assert.equal(publishedForecast.horizonMinutes, 60);
-  if (publishedForecast.status === 'pending') {
-    assert.equal(publishedForecast.generatedAt, null);
-  } else {
-    assert.equal(publishedForecast.status, 'ready');
-    assert.match(publishedForecast.generatedAt, /^\d{4}-\d{2}-\d{2}T/);
-    assert.ok(publishedForecast.bestModel);
-    const rankedModels = Object.entries(publishedForecast.metrics)
-      .filter(([, metric]) => Number.isFinite(metric.rmse) && Number.isFinite(metric.mape));
-    if (rankedModels.length) {
-      const rmseOrder = [...rankedModels].sort((a, b) => a[1].rmse - b[1].rmse).map(([name]) => name);
-      const mapeOrder = [...rankedModels].sort((a, b) => a[1].mape - b[1].mape).map(([name]) => name);
-      const rank = name => rmseOrder.indexOf(name) + mapeOrder.indexOf(name);
-      const topModel = [...rankedModels]
-        .sort((a, b) => rank(a[0]) - rank(b[0]) || a[1].rmse - b[1].rmse)[0][0];
-      assert.equal(publishedForecast.bestModel, topModel);
-    }
-  }
-
-  const requirements = fs.readFileSync(path.join(root, 'requirements-forecast.txt'), 'utf8');
-  for (const dependency of [
-    'numpy==2.3.5',
-    'pandas==2.2.3',
-    'scikit-learn==1.8.0',
-    'xgboost==3.1.3',
-    'lightgbm==4.6.0'
-  ]) {
-    assert.ok(requirements.includes(dependency), `${dependency} should be pinned`);
-  }
-
-  const python = fs.readFileSync(path.join(root, 'scripts', 'generate_forecast.py'), 'utf8');
-  assert.match(python, /from sklearn\.ensemble import RandomForestRegressor/);
-  assert.match(python, /from xgboost import XGBRegressor/);
-  assert.match(python, /from lightgbm import LGBMRegressor/);
-  assert.match(python, /HORIZON_MINUTES = 60/);
-  assert.match(python, /out\["minute_of_day"\] >= SCHOOL_START_MINUTE/);
-  assert.match(python, /SOURCE_METADATA/);
-  assert.match(python, /load_source_metadata\(\)/);
-  assert.match(python, /metadata\.get\("locationNote"\)/);
-  assert.match(python, /VALIDATION_DAYS = 4/);
-  assert.match(python, /all_dates\[-VALIDATION_DAYS:\]/);
-  assert.doesNotMatch(python, /all_dates\[8:\]/);
-  assert.match(python, /def selection_ranks\(metrics: dict\) -> dict:/);
-  assert.match(python, /lowest equal-weight combined RMSE and MAPE rank/i);
-  assert.match(python, /history_start = latest\["date"\] - pd\.Timedelta\(minutes=HORIZON_MINUTES\)/);
-  assert.doesNotMatch(python, /full\.tail\(HORIZON_STEPS\)/);
-  assert.doesNotMatch(python, /metric\["samples"\] >= MIN_HOLDOUTS/);
-  assert.match(python, /Fewer than \{MIN_HOLDOUTS\} holdout samples are available, so this forecast is provisional\./);
-  assert.doesNotMatch(python, /send_sms|twilio|semaphore/i);
-
-  const workflow = fs.readFileSync(
-    path.join(root, '.github', 'workflows', 'generate-forecast.yml'),
-    'utf8'
-  );
-  assert.match(workflow, /workflow_dispatch:/);
-  assert.doesNotMatch(workflow, /branches:\s*\n\s*- forecast-python-60min-test/);
-  assert.match(workflow, /github\.event_name != 'push' \|\| github\.actor != 'github-actions\[bot\]'/);
-  assert.match(workflow, /cron: '17 2 \* \* \*'/);
-  assert.match(workflow, /python-version: '3\.11'/);
-  assert.match(workflow, /python -m pip install -r requirements-forecast\.txt/);
-  assert.match(workflow, /FORECAST_DEVICE_ID: \$\{\{ vars\.FORECAST_DEVICE_ID \}\}/);
-  assert.match(workflow, /git add forecast\.json/);
-
-  const csvHeader = fs.readFileSync(path.join(root, 'data', 'schoolheat_readings.csv'), 'utf8')
-    .split(/\r?\n/)[0]
-    .trim();
-  assert.equal(
-    csvHeader,
-    'date,timestamp,device_id,temperature_c,relative_humidity_pct,heat_index_c'
-  );
-  const csvRows = fs.readFileSync(path.join(root, 'data', 'schoolheat_readings.csv'), 'utf8')
-    .trim()
-    .split(/\r?\n/);
-  assert.match(csvRows[csvRows.length - 1], /^\d{4}-\d{2}-\d{2},\d{2}:\d{2}:\d{2},/);
-  const sourceMetadata = JSON.parse(
-    fs.readFileSync(path.join(root, 'data', 'schoolheat_forecast_source.json'), 'utf8')
-  );
-  assert.equal(sourceMetadata.location, '3 Storey, 15 Classroom, DepEd SS Building');
-  assert.match(sourceMetadata.locationNote, /series key/i);
-
-  assert.deepEqual([...context.ForecastCandidatesForTest], [
-    'random-forest', 'xgboost-style', 'lightgbm-style'
-  ]);
-  assert.equal(context.ForecastHorizonForTest, 60);
-  assert.equal(context.ForecastDefaultForTest, 'xgboost-style');
-  assert.equal(context.ForecastMinHoldoutsForTest, 10);
-
-  const serviceWorker = fs.readFileSync(path.join(root, 'service-worker.js'), 'utf8');
-  assert.match(serviceWorker, /pathname\.endsWith\('\/forecast\.json'\)/);
-  assert.match(serviceWorker, /fetch\(e\.request, \{ cache: 'reload' \}\)/);
-  assert.match(serviceWorker, /caches\.open\(CACHE_NAME\)\.then\(cache => cache\.put\(requestUrl\.href, copy\)\)/);
-  assert.match(index, /60-Minute Forecast/);
-  assert.doesNotMatch(index, /30-Minute Forecast|30 Minutes Ahead|custom JavaScript|offline custom JavaScript models|at least 12 complete/i);
-
-  const i18nContext = { window: {} };
-  vm.runInNewContext(fs.readFileSync(path.join(root, 'locales.js'), 'utf8'), i18nContext);
-  const dictionaries = i18nContext.window.SCHOOLHEAT_I18N.translations;
-  const pendingMessage = 'The scheduled Python forecast has not run yet. A real 60-minute forecast using Random Forest, XGBoost, and LightGBM will appear after the GitHub Actions workflow completes.';
-  for (const language of ['tl', 'ceb', 'war']) {
-    assert.ok(dictionaries[language]['Forecast not generated'], `${language} needs the pending forecast title`);
-    assert.ok(
-      dictionaries[language][pendingMessage],
-      `${language} needs the pending forecast message`
-    );
-  }
-
-  for (const language of ['en', 'tl', 'ceb', 'war']) {
-    const manual = fs.readFileSync(
-      path.join(root, 'manual', `APP_OPERATION_MANUAL-${language}.md`),
-      'utf8'
-    );
-    assert.doesNotMatch(
-      manual,
-      /30-Minute Forecast|Tagna sa 30 Minutos|30-Minolutong|30-minutong outlook|Tagna sa 30 minutos|Paglantaw ha 30 minutos/
-    );
-  }
+  assert.equal(selectedTab, 'monitor');
+  assert.match(attributes['aria-label'], /no recent/);
 });
 
 test('forecast validation yields between bounded walk-forward folds', async () => {

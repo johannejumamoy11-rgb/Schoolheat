@@ -65,6 +65,6 @@ test("does not require sign-in, an access code, or a rate limit", () => {
 });
 
 test("commits source metadata before the CSV that starts the forecast job", () => {
-  const commitForecastData = workerSource.match(/async function commitForecastData[\s\S]*?\n}\n/)?.[0] || "";
+  const commitForecastData = workerSource.match(/async function commitForecastData[\s\S]*?\r?\n}\r?\n/)?.[0] || "";
   assert.ok(commitForecastData.indexOf("SOURCE_PATH") < commitForecastData.indexOf("DATA_PATH"));
 });
