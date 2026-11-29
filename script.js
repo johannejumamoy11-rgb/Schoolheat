@@ -421,8 +421,7 @@ const FORECAST_CANDIDATE_MODELS = [
 const FORECAST_MODEL_LABELS = {
   'random-forest': 'Random Forest',
   'xgboost-style': 'XGBoost',
-  'lightgbm-style': 'LightGBM',
-  persistence: 'Persistence baseline'
+  'lightgbm-style': 'LightGBM'
 };
 
 const AUTO_READ_INTERVAL_MS = 300000;
@@ -5125,7 +5124,6 @@ class SchoolHeatApp {
   fitForecastModel(modelName, examples, seed) {
     const features = examples.map(example => example.features);
     const targets = examples.map(example => example.target);
-    if (modelName === 'persistence') return () => 0;
     if (modelName === 'xgboost-style') return this.trainGradientBoostedTrees(features, targets);
     if (modelName === 'lightgbm-style') return this.trainLeafwiseGradientBoostedTrees(features, targets);
     return this.trainRandomForest(features, targets, seed);
@@ -5160,7 +5158,7 @@ class SchoolHeatApp {
   }
 
   async evaluateForecastModels(examples) {
-    const modelNames = [...FORECAST_CANDIDATE_MODELS, 'persistence'];
+    const modelNames = FORECAST_CANDIDATE_MODELS;
     const errors = Object.fromEntries(modelNames.map(name => [name, []]));
     const candidates = [];
     let trainingEnd = 0;
@@ -5187,9 +5185,7 @@ class SchoolHeatApp {
         const features = example.features;
         const targets = training.map(sample => sample.target);
         const predictedDelta = predict(features);
-        const boundedDelta = modelName === 'persistence'
-          ? predictedDelta
-          : Math.max(Math.min(...targets), Math.min(Math.max(...targets), predictedDelta));
+        const boundedDelta = Math.max(Math.min(...targets), Math.min(Math.max(...targets), predictedDelta));
         const predicted = example.current + boundedDelta * 10;
         errors[modelName].push({
           error: predicted - example.actual,
