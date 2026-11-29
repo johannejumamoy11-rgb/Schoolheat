@@ -238,39 +238,60 @@
         <span id="dashboard-location-summary">Counts use the latest saved reading at each location, including demo data; they are not simultaneous campus coverage.</span>
       </div>
       <div class="status-grid" aria-label="Latest saved readings grouped by DepEd 4H classification">
-        <div class="status-card safe" data-status="safe">
+        <div class="status-card safe" data-status="safe" tabindex="0" aria-describedby="tooltip-safe">
           <div class="status-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
           </div>
           <div class="status-count" data-target="0" id="count-safe">0</div>
           <div class="status-label">Hayo</div>
           <div class="status-range">&lt; 27°C</div>
+          <div class="status-meaning">Continue</div>
+          <div class="status-tooltip" role="tooltip" id="tooltip-safe">
+            <span class="status-tooltip-detail">Hayo (Continue): Continue in-person classroom learning. In heat, scheduled hydration breaks and cooler-hour outdoor activities.</span>
+            <span class="status-tooltip-source">DepEd basis: DO No. 014, s. 2026 · DM No. 064, s. 2026</span>
+          </div>
         </div>
-        <div class="status-card caution" data-status="caution">
+        <div class="status-card caution" data-status="caution" tabindex="0" aria-describedby="tooltip-caution">
           <div class="status-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
           </div>
           <div class="status-count" data-target="0" id="count-caution">0</div>
           <div class="status-label">Hinay</div>
           <div class="status-range">27–32°C</div>
+          <div class="status-meaning">Ease-in</div>
+          <div class="status-tooltip" role="tooltip" id="tooltip-caution">
+            <span class="status-tooltip-detail">Hinay (Ease-in): Ease into structured distance learning. In heat, shorten face-to-face hours or use hybrid/home-based schedules.</span>
+            <span class="status-tooltip-source">DepEd basis: DO No. 014, s. 2026 · DM No. 064, s. 2026</span>
+          </div>
         </div>
-        <div class="status-card danger" data-status="danger">
+        <div class="status-card danger" data-status="danger" tabindex="0" aria-describedby="tooltip-danger">
           <div class="status-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
           </div>
           <div class="status-count" data-target="0" id="count-danger">0</div>
           <div class="status-label">Hinga</div>
           <div class="status-range">33–41°C</div>
+          <div class="status-meaning">Check-in</div>
+          <div class="status-tooltip" role="tooltip" id="tooltip-danger">
+            <span class="status-tooltip-detail">Hinga (Check-in): Check-ins and light distance learning. In heat, suspend face-to-face classes and reduce academic demands.</span>
+            <span class="status-tooltip-source">DepEd basis: DO No. 014, s. 2026 · DM No. 064, s. 2026</span>
+          </div>
         </div>
-        <div class="status-card extreme" data-status="extreme">
+        <div class="status-card extreme" data-status="extreme" tabindex="0" aria-describedby="tooltip-extreme">
           <div class="status-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
           </div>
           <div class="status-count" data-target="0" id="count-extreme">0</div>
           <div class="status-label">Hinto</div>
           <div class="status-range">42°C and above</div>
+          <div class="status-meaning">Stop</div>
+          <div class="status-tooltip" role="tooltip" id="tooltip-extreme">
+            <span class="status-tooltip-detail">Hinto (Stop): All forms of learning are suspended. In heat, stop face-to-face and home-based activities; safety checks come first.</span>
+            <span class="status-tooltip-source">DepEd basis: DO No. 014, s. 2026 · DM No. 064, s. 2026</span>
+          </div>
         </div>
       </div>
+      <p class="status-source">Sources: DO No. 014, s. 2026 (4H levels) and DM No. 064, s. 2026 (heat actions). Hover or focus a card for details.</p>
       <section class="campus-coverage-card" aria-labelledby="campus-coverage-title">
         <div class="campus-coverage-copy">
           <span class="dashboard-section-kicker">FIELD ATLAS · COVERAGE</span>
@@ -387,13 +408,21 @@
           <div class="dashboard-preview-heading">
             <div>
               <span class="dashboard-section-kicker">CAMPUS INTELLIGENCE</span>
-              <h3>2D Campus Map</h3>
+              <h3>School map</h3>
             </div>
             <span class="dashboard-preview-tag" id="dashboard-map-site-count">29 map pins</span>
           </div>
-          <button class="campus-preview-image-button" type="button" onclick="app.switchTab('map')" aria-label="Open the interactive campus map">
-            <img src="assets/campus-map.png" alt="SchoolHeat's 2D campus site map with numbered buildings." loading="lazy" decoding="async">
-            <span>Open interactive map <span aria-hidden="true">↗</span></span>
+          <button class="dashboard-campus-reference dashboard-map-preview-button" type="button" onclick="app.switchTab('map')" aria-label="Open the interactive campus map">
+            <span class="dashboard-map-preview">
+              <img src="assets/mnhs-campus-reference.png" alt="Mahaplag National High School campus map with heat pins" loading="lazy" decoding="async">
+              <span class="dashboard-map-pins" id="dashboard-map-pins" aria-hidden="true"></span>
+            </span>
+            <span class="dashboard-map-preview-label">
+              <span>School map</span>
+              <span aria-hidden="true">·</span>
+              <span>Open interactive map</span>
+              <span aria-hidden="true">↗</span>
+            </span>
           </button>
           <p id="dashboard-map-summary">The map shows saved readings, including demo data; locations without readings remain unclassified.</p>
           <p class="dashboard-preview-note">A verified 3D campus model is not available. Map markers do not imply that every building has its own sensor.</p>
@@ -403,7 +432,7 @@
           <div class="dashboard-preview-heading">
             <div>
               <span class="dashboard-section-kicker">HEAT HORIZON</span>
-              <h3>30-minute outlook</h3>
+              <h3>60-minute outlook</h3>
             </div>
             <span class="dashboard-preview-tag">Forecast</span>
           </div>
@@ -416,7 +445,7 @@
             </span>
             <div class="dashboard-forecast-empty-copy">
               <strong id="dashboard-forecast-empty-title">Forecast unavailable</strong>
-              <span id="dashboard-forecast-empty-detail">At least 12 complete same-location examples from non-demo readings are needed. No prediction is shown until the data supports one.</span>
+              <span id="dashboard-forecast-empty-detail">The scheduled Python forecast has not run yet. A real 60-minute forecast using Random Forest, XGBoost, and LightGBM will appear after the GitHub Actions workflow completes.</span>
             </div>
           </div>
           <div class="dashboard-forecast-content" id="dashboard-forecast-content" hidden>
@@ -434,7 +463,7 @@
             <canvas id="dashboard-forecast-chart" width="600" height="180" role="img" aria-label="Forecast chart unavailable"></canvas>
             <div class="dashboard-chart-legend">
               <span><i class="recorded-line"></i>Recorded</span>
-              <span><i class="predicted-line"></i>30-minute forecast</span>
+              <span><i class="predicted-line"></i>60-minute forecast</span>
             </div>
           </div>
           <button class="btn-text dashboard-preview-action" id="dashboard-forecast-action" type="button" onclick="app.switchTab('forecast')"><span id="dashboard-forecast-action-label">View forecast details</span> <span aria-hidden="true">→</span></button>
@@ -496,7 +525,7 @@
             <span class="dashboard-action-icon forecast-action" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 17 9 11l4 4 8-9"/><path d="M15 6h6v6"/></svg>
             </span>
-            <span><strong>Check Forecast</strong><small>Review the 30-minute outlook</small></span>
+            <span><strong>Check Forecast</strong><small>Review the 60-minute outlook</small></span>
             <span class="dashboard-action-arrow" aria-hidden="true">→</span>
           </button>
           <button type="button" class="dashboard-action-card" onclick="app.openHistoryAnalytics()">
@@ -535,41 +564,51 @@
           <div class="monitor-gauge-overlay">
             <div class="monitor-gauge-value" id="monitor-gauge-val">--</div>
             <div class="monitor-gauge-unit">°C Heat Index</div>
-            <div class="monitor-gauge-status" id="monitor-gauge-status">No Data</div>
           </div>
         </div>
-        <div class="gauge-range-key monitor-range-key" aria-label="DepEd 4H heat-index range">
-          <span class="safe">Hayo</span><span class="caution">Hinay</span><span class="danger">Hinga</span><span class="extreme">Hinto</span>
-        </div>
-        <div class="monitor-scales">
-          <div class="monitor-scale">
-            <div class="scale-info">
-              <span class="scale-name">Temperature</span>
-              <span class="scale-num" id="scale-temp-val">-- °C</span>
-            </div>
-            <div class="scale-track">
-              <div class="scale-fill temp" id="scale-temp-bar" style="width:0%"></div>
+        <div class="monitor-gauge-details">
+          <div class="monitor-classification">
+            <span class="monitor-classification-label">DepEd 4H classification</span>
+            <div class="monitor-gauge-status nodata" id="monitor-gauge-status" aria-live="polite">No Data</div>
+            <div class="gauge-range-key monitor-range-key" aria-label="DepEd 4H heat-index range">
+              <span class="safe">Hayo</span><span class="caution">Hinay</span><span class="danger">Hinga</span><span class="extreme">Hinto</span>
             </div>
           </div>
-          <div class="monitor-scale">
-            <div class="scale-info">
-              <span class="scale-name">Humidity</span>
-              <span class="scale-num" id="scale-hum-val">-- %</span>
+          <div class="monitor-scales">
+            <div class="monitor-scale">
+              <div class="scale-info">
+                <span class="scale-name">Temperature</span>
+                <span class="scale-num" id="scale-temp-val">-- °C</span>
+              </div>
+              <div class="scale-track">
+                <div class="scale-fill temp" id="scale-temp-bar" style="width:0%"></div>
+              </div>
             </div>
-            <div class="scale-track">
-              <div class="scale-fill hum" id="scale-hum-bar" style="width:0%"></div>
+            <div class="monitor-scale">
+              <div class="scale-info">
+                <span class="scale-name">Humidity</span>
+                <span class="scale-num" id="scale-hum-val">-- %</span>
+              </div>
+              <div class="scale-track">
+                <div class="scale-fill hum" id="scale-hum-bar" style="width:0%"></div>
+              </div>
             </div>
           </div>
-          <p class="device-integrity-note">Reading freshness describes saved data only. It does not confirm that an ESP32 is currently connected; use the sync controls below to check the device.</p>
         </div>
+        <p class="device-integrity-note">Reading freshness describes saved data only. It does not confirm that an ESP32 is currently connected; use the sync controls below to check the device.</p>
       </div>
 
       <div class="glass-card input-card">
-        <div class="input-group">
+        <p class="monitor-steps" id="monitor-steps">1. Choose a location · 2. Enter temperature and humidity · 3. Save or sync</p>
+        <div class="input-group location-picker-field">
           <label for="location-select">Location</label>
-          <select id="location-select" class="input-select">
-            <option value="" disabled selected>Choose location...</option>
-          </select>
+          <div class="location-picker-row">
+            <select id="location-select" class="input-select">
+              <option value="" disabled selected>Choose location...</option>
+            </select>
+            <button type="button" class="btn-secondary btn-sm" id="choose-location-on-map" data-no-translate>Choose on map</button>
+          </div>
+          <p class="location-picker-hint" id="location-picker-hint">Tap a campus pin to set the sensor location. Use the list above for study classrooms.</p>
         </div>
 
         <div class="recent-locations" id="recent-locations" style="display:none;">
@@ -587,6 +626,7 @@
             <input type="number" id="humidity-input" class="input-field" placeholder="e.g. 75" step="0.1" min="0" max="100">
           </div>
         </div>
+        <p class="input-hint" id="input-values-hint">Type the numbers from your sensor here. The heat index updates as you type.</p>
 
         <div class="preview-card" id="preview-card" style="display:none;">
           <div class="preview-header">
@@ -597,7 +637,7 @@
             <div class="preview-bar" id="preview-bar"></div>
           </div>
           <div class="preview-value" id="preview-value">— °C</div>
-          <div class="preview-formula">Steadman-Rothfusz Formula</div>
+          <div class="preview-formula">Heat index estimate</div>
         </div>
 
         <div class="input-actions">
@@ -615,6 +655,7 @@
           </button>
         </div>
         <p class="sensor-connection-note" id="wifi-sync-status" aria-live="polite">Wi-Fi sync requires the laptop bridge. Or use Sync via Bluetooth to connect directly to the ESP32 and import its saved readings.</p>
+        <p class="form-status" id="monitor-form-status" role="status" aria-live="polite" data-no-translate hidden></p>
 
         <div class="auto-read-overlay" id="auto-read-overlay">
           <div class="sensor-animation">
@@ -664,6 +705,16 @@
         <p class="panel-subtitle">All recorded heat index data with trends</p>
       </div>
 
+      <div class="glass-card upload-card history-upload">
+        <div>
+          <h3>Import readings & refresh forecast</h3>
+          <p>Choose a CSV or Excel (.xlsx) file once. Readings are saved in History and the same readings are used to regenerate the live 60-minute forecast.</p>
+        </div>
+        <input type="file" id="history-file-input" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+        <button class="btn-secondary" id="history-upload-button" type="button">Choose data file</button>
+        <p class="upload-hint" id="forecast-upload-status" role="status" aria-live="polite">Choosing a file updates both History and the published forecast automatically.</p>
+      </div>
+
       <div class="glass-card filter-bar">
         <div class="search-box">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
@@ -676,6 +727,14 @@
           <option value="danger">Hinga</option>
           <option value="extreme">Hinto</option>
         </select>
+      </div>
+
+      <div class="glass-card location-trend-card" id="history-by-location">
+        <div class="card-header">
+          <h3>Heat Index by Location</h3>
+        </div>
+        <p class="location-trend-note">Cards are sorted by highest heat index. Tap a bar to see its time, heat index, and status.</p>
+        <div class="location-trend-grid" id="location-trend-grid"></div>
       </div>
 
       <div class="glass-card chart-card" id="history-analytics">
@@ -738,14 +797,14 @@
     <!-- TAB 4: FORECAST -->
     <section class="tab-panel" id="tab-forecast">
       <div class="panel-header">
-        <h2 class="panel-title">30-Minute Forecast</h2>
-        <p class="panel-subtitle">Compare 30-minute forecasts using offline custom JavaScript implementations of Random Forest, XGBoost, and LightGBM. Persistence is shown as a benchmark. These are not the official XGBoost or LightGBM libraries.</p>
+        <h2 class="panel-title">60-Minute Forecast</h2>
+        <p class="panel-subtitle">Adaptive Python models retrain on every uploaded CSV and on a daily schedule, then the app refreshes the published forecast automatically.</p>
       </div>
 
       <div class="glass-card chart-card">
         <div class="card-header">
           <div>
-            <h3>Best Model: <span id="forecast-best-model-name">Not selected</span> · 30 Minutes Ahead</h3>
+            <h3>Best Model: <span id="forecast-best-model-name">Not selected</span> · 60 Minutes Ahead</h3>
             <span class="forecast-best-badge" id="forecast-best-badge">Accuracy not measured</span>
             <span class="forecast-generated-at" id="forecast-generated-at">Forecast generation time unavailable</span>
           </div>
@@ -764,7 +823,7 @@
             <div class="empty-icon small">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M17.5 19c0-1.7-1.3-3-3-3c-1.1 0-2.1.6-2.6 1.5L9 14.5c-.5-.9-1.5-1.5-2.6-1.5c-1.7 0-3 1.3-3 3"/><path d="M22 19c0-1.7-1.3-3-3-3c-1.1 0-2.1.6-2.6 1.5L13.5 14.5c-.5-.9-1.5-1.5-2.6-1.5c-1.7 0-3 1.3-3 3"/><path d="M2 19c0-1.7 1.3-3 3-3c1.1 0 2.1.6 2.6 1.5L10.5 14.5c.5-.9 1.5-1.5 2.6-1.5c1.7 0 3 1.3 3 3"/></svg>
             </div>
-            <div class="empty-desc">The models need at least 12 complete 30-minute examples from non-demo readings. With readings every 5 minutes, collect at the same location for about 115 minutes (roughly 2 hours) before the first forecast is available. Gaps in readings may extend this time.</div>
+            <div class="empty-desc">The scheduled Python forecast has not run yet. A real 60-minute forecast using Random Forest, XGBoost, and LightGBM will appear after the GitHub Actions workflow completes.</div>
           </div>
         </div>
         <div class="forecast-cards" id="forecast-cards" aria-label="Best model prediction"></div>
@@ -786,7 +845,21 @@
         <p class="panel-subtitle">Tap a mapped campus site to view heat status. The three study classrooms are selectable in Monitor but are not pinned without verified map coordinates.</p>
       </div>
 
-      <div class="glass-card map-card">
+      <div class="map-pick-banner" id="map-pick-banner" role="status" hidden>
+        <div>
+          <strong>Choose a location on the map</strong>
+          <span>Tap a campus pin to set the sensor location.</span>
+        </div>
+        <button type="button" class="btn-secondary btn-sm" id="map-pick-cancel">Cancel</button>
+      </div>
+
+      <div class="glass-card map-card campus-map-card">
+        <div class="campus-reference-heading">
+          <div>
+            <span class="dashboard-section-kicker">MNHS CAMPUS VIEW</span>
+            <h3>School map</h3>
+          </div>
+        </div>
         <div class="map-hint">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
           <span>Use the zoom controls, then scroll to explore the campus map</span>
@@ -799,44 +872,14 @@
         </div>
         <div class="map-scroll-wrap" id="map-scroll-wrap">
           <div class="map-wrap" id="map-wrap">
-            <img 
-              src="assets/campus-map.png" 
-              alt="Campus Map" 
-              class="map-image" 
+            <img
+              src="assets/mnhs-campus-reference.png"
+              alt="Mahaplag National High School campus map with heat pins"
+              class="map-image"
               id="map-img"
               onload="if (window.app && typeof window.app.syncMapPins === 'function') window.app.syncMapPins()"
-              onerror="app.tryNextMapImage(this)"
-              data-attempt="0"
             >
-            <div class="map-fallback" id="map-fallback">
-              <svg class="svg-map" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet">
-                <defs>
-                  <pattern id="grid" width="10" height="10" patternUnits="userSpaceOnUse">
-                    <path d="M 10 0 L 0 0 0 10" fill="none" stroke="rgba(255,255,255,0.04)" stroke-width="0.3"/>
-                  </pattern>
-                </defs>
-                <rect width="100" height="100" fill="url(#grid)" rx="2"/>
-                <rect x="5" y="5" width="90" height="90" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="0.5" rx="2"/>
-                <rect x="15" y="15" width="20" height="12" fill="rgba(59,130,246,0.08)" stroke="rgba(59,130,246,0.15)" rx="1"/>
-                <rect x="42" y="15" width="16" height="12" fill="rgba(59,130,246,0.08)" stroke="rgba(59,130,246,0.15)" rx="1"/>
-                <rect x="65" y="15" width="20" height="12" fill="rgba(59,130,246,0.08)" stroke="rgba(59,130,246,0.15)" rx="1"/>
-                <rect x="15" y="35" width="14" height="10" fill="rgba(59,130,246,0.08)" stroke="rgba(59,130,246,0.15)" rx="1"/>
-                <rect x="35" y="35" width="14" height="10" fill="rgba(59,130,246,0.08)" stroke="rgba(59,130,246,0.15)" rx="1"/>
-                <rect x="55" y="35" width="14" height="10" fill="rgba(59,130,246,0.08)" stroke="rgba(59,130,246,0.15)" rx="1"/>
-                <rect x="75" y="35" width="14" height="10" fill="rgba(59,130,246,0.08)" stroke="rgba(59,130,246,0.15)" rx="1"/>
-                <rect x="15" y="52" width="12" height="10" fill="rgba(59,130,246,0.08)" stroke="rgba(59,130,246,0.15)" rx="1"/>
-                <rect x="32" y="52" width="12" height="10" fill="rgba(59,130,246,0.08)" stroke="rgba(59,130,246,0.15)" rx="1"/>
-                <rect x="49" y="52" width="12" height="10" fill="rgba(59,130,246,0.08)" stroke="rgba(59,130,246,0.15)" rx="1"/>
-                <rect x="66" y="52" width="12" height="10" fill="rgba(59,130,246,0.08)" stroke="rgba(59,130,246,0.15)" rx="1"/>
-                <rect x="83" y="52" width="12" height="10" fill="rgba(59,130,246,0.08)" stroke="rgba(59,130,246,0.15)" rx="1"/>
-                <rect x="20" y="70" width="60" height="8" fill="rgba(16,185,129,0.06)" stroke="rgba(16,185,129,0.12)" rx="1"/>
-                <rect x="15" y="85" width="25" height="8" fill="rgba(245,158,11,0.06)" stroke="rgba(245,158,11,0.12)" rx="1"/>
-                <rect x="50" y="85" width="35" height="8" fill="rgba(245,158,11,0.06)" stroke="rgba(245,158,11,0.12)" rx="1"/>
-                <text x="50" y="50" text-anchor="middle" fill="rgba(255,255,255,0.15)" font-size="4" font-family="Inter, sans-serif">CAMPUS MAP</text>
-                <text x="50" y="55" text-anchor="middle" fill="rgba(255,255,255,0.08)" font-size="2.5" font-family="Inter, sans-serif">Upload campus-map.jpg for full map</text>
-              </svg>
-            </div>
-            <div class="map-pins" id="map-pins"></div>
+            <div class="map-pins campus-map-pins" id="map-pins"></div>
           </div>
         </div>
         <div class="map-legend">
@@ -847,6 +890,7 @@
           <div class="legend-item"><span class="legend-pin nodata"></span><span>No Data</span></div>
         </div>
         <p class="map-data-note">Each pin reflects only the latest saved record for that mapped location. Demo and historical readings are labeled in the pin details; no value is copied to sites without a reading. A recent timestamp is not proof of a current device connection.</p>
+        <p id="campus-reference-caption">Flat campus image · pins follow the marked building positions.</p>
       </div>
     </section>
 
@@ -936,12 +980,31 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 10h.01M15 10h.01M9 14h.01M15 14h.01M10 21v-4h4v4"/></svg>
           </div>
           <span class="hotline-card-kicker">LOCAL SCHOOL CONTACTS</span>
-          <h3>Mahaplag numbers</h3>
-          <p>Local responder and school-office numbers are not yet verified for this app. Ask the school to confirm official contacts before relying on or publishing them.</p>
-          <span class="hotline-verify-badge">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
-            Awaiting school verification
-          </span>
+          <h3>Saved local contacts</h3>
+          <p>Save a role and number on this device for quick dialing.</p>
+          <form id="local-contact-form" class="local-contact-form" novalidate>
+            <div class="local-contact-field">
+              <label for="local-contact-role">Role</label>
+              <input id="local-contact-role" class="input-field" type="text" maxlength="80" autocomplete="off" placeholder="e.g., School clinic">
+            </div>
+            <div class="local-contact-field">
+              <label for="local-contact-number">Phone number</label>
+              <input id="local-contact-number" class="input-field" type="tel" inputmode="tel" maxlength="40" autocomplete="off" placeholder="09XX XXX XXXX">
+            </div>
+            <div class="local-contact-form-actions">
+              <button id="local-contact-submit" class="btn-primary btn-sm" type="submit" data-no-translate>Add contact</button>
+              <button id="local-contact-cancel" class="btn-text" type="button" data-no-translate hidden>Cancel edit</button>
+            </div>
+          </form>
+          <div id="local-contacts-empty" class="local-contacts-empty">
+            <strong>No contacts saved</strong>
+            <span>Add a role and number to make calls quickly.</span>
+          </div>
+          <ul id="local-contacts-list" class="local-contacts-list" data-no-translate aria-live="polite" hidden></ul>
+          <p class="local-contacts-privacy">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+            Saved on this device only. SchoolHeat does not verify these contacts or send them alerts.
+          </p>
         </article>
       </div>
 
@@ -1052,7 +1115,7 @@
         <div class="about-principles-grid">
           <article class="about-principle-card">
             <span aria-hidden="true">A</span>
-            <div><h4>Evidence over assumption</h4><p>Heat levels come from recorded conditions. Forecasts are estimates, not measured future temperatures.</p></div>
+            <div><h4>Evidence over assumption</h4><p>Heat levels come from recorded conditions. Published forecasts are model estimates, not measured future temperatures.</p></div>
           </article>
           <article class="about-principle-card">
             <span aria-hidden="true">B</span>
@@ -1109,7 +1172,7 @@
         </details>
         <details class="about-faq-item">
           <summary>Are forecasts measured readings or guarantees?</summary>
-          <p>No. Forecasts are estimates based on eligible, non-demo readings from the same location. Actual conditions may differ.</p>
+          <p>No. The published 60-minute forecast is a Python model estimate from the CSV dataset, not a measured future temperature. Actual conditions may differ.</p>
         </details>
         <details class="about-faq-item">
           <summary>How can I add a reading?</summary>
@@ -1121,7 +1184,7 @@
         </details>
         <details class="about-faq-item">
           <summary>How much history does forecasting need?</summary>
-          <p>It needs about two hours of eligible readings from the same location. Gaps can extend the wait, and demo readings are excluded. Forecasts should be treated as estimates, not guarantees.</p>
+          <p>It uses the separate six-column CSV dataset in the scheduled Python job. If forecast.json is still pending, the app says the forecast has not been generated. Forecasts should be treated as estimates, not guarantees.</p>
         </details>
         <details class="about-faq-item">
           <summary>Do SchoolHeat alerts contact 911 or local responders?</summary>
@@ -1131,6 +1194,17 @@
           <summary>Do SMS and phone alerts work offline?</summary>
           <p>No. Delivery requires internet access. SMS may remain queued in this browser while offline and can retry after connectivity returns; it is not delivered until the app is online.</p>
         </details>
+      </section>
+
+      <section class="about-section" aria-labelledby="about-manual-title">
+        <div class="about-section-heading">
+          <span class="about-section-index">07 / USER MANUAL</span>
+          <h3 id="about-manual-title">Take the guide with you.</h3>
+        </div>
+        <div class="glass-card about-purpose-card">
+          <p>Download the App Operation Manual in the app's current language: <strong class="manual-language-name">English</strong>.</p>
+          <a class="btn-secondary manual-download-link" href="manual/index.html#en" target="_blank" rel="noopener">Open User Manual</a>
+        </div>
       </section>
     </section>
 
@@ -1150,6 +1224,30 @@
           <p class="setting-hint" id="offline-status">Checking network status...</p>
           <p class="setting-hint">Install SchoolHeat and open it online once so its app files are saved on this device. Sync over Wi-Fi with the laptop bridge, or use Bluetooth without joining the ESP32 Wi-Fi. Readings are stored on this device and are not shared automatically with other devices.</p>
           <button class="btn-secondary" id="install-app-button" type="button" style="width: 100%; margin-top: 10px;">Install SchoolHeat</button>
+        </div>
+      </div>
+
+      <div class="settings-group">
+        <div class="glass-card">
+          <h4 class="settings-section-title">User Manual</h4>
+          <p class="setting-hint">Download the App Operation Manual in the selected app language.</p>
+          <a class="btn-secondary manual-download-link" href="manual/index.html#en" target="_blank" rel="noopener" style="display: block; width: 100%; margin-top: 10px; text-align: center;">Open User Manual</a>
+          <p class="setting-hint" style="margin-top: 8px;">Language: <strong class="manual-language-name">English</strong></p>
+        </div>
+      </div>
+
+      <div class="settings-group">
+        <div class="glass-card">
+          <h4 class="settings-section-title" id="setting-text-size-label">Text size</h4>
+          <p class="setting-hint" id="setting-text-size-hint">Drag the slider or enter 50–250% for the text size you want.</p>
+          <div class="text-size-control">
+            <output id="setting-text-size-output" for="setting-text-size-range setting-text-size-value">100%</output>
+            <input id="setting-text-size-range" type="range" min="50" max="250" step="1" value="100" aria-labelledby="setting-text-size-label" aria-describedby="setting-text-size-hint">
+            <div class="text-size-number-row">
+              <input id="setting-text-size-value" class="input-field" type="number" min="50" max="250" step="1" value="100" inputmode="numeric" aria-label="Text size percent">
+              <span aria-hidden="true">%</span>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -1444,8 +1542,8 @@
         </div>
         <div class="glass-card setting-item">
           <div class="setting-info">
-            <h4>SMS Alerts (SMS.to)</h4>
-            <p>Send text alerts through the hosted SMS.to relay</p>
+            <h4>SMS Alerts</h4>
+            <p>Send text alerts through the hosted SMS relay</p>
           </div>
           <label class="toggle">
             <input type="checkbox" id="setting-sms-alerts">
@@ -1459,8 +1557,8 @@
           <h4 class="settings-section-title">Alert Notifications</h4>
           <label for="setting-sms-numbers">SMS recipient numbers (Philippine mobile numbers; up to 5)</label>
           <textarea id="setting-sms-numbers" class="input-field" rows="2" placeholder="09XXXXXXXXX, +639XXXXXXXXX" style="margin-top: 8px; resize: vertical;"></textarea>
-          <p class="setting-hint">Separate numbers with commas, semicolons, or new lines. Add only numbers whose owners agreed to receive alerts. Numbers are saved in this browser only. SMS is off by default and provider fees apply per recipient and message segment. Confirm SMS.to trial terms, current Philippines rates, Sender ID approval, and delivery to Globe, Smart/TNT, and DITO before relying on alerts.</p>
-          <p class="setting-hint">SMS needs the Cloudflare Worker URL in cloud_config.js, Firebase Anonymous Auth/App Check, and internet. The SMS.to API key stays on the Worker, not in this website. Up to 20 alerts can queue in this browser while offline; SMS cannot be delivered while fully offline. On reopening with queued alerts, SchoolHeat asks before retrying. No local bridge or Firebase Functions are needed for SMS.</p>
+          <p class="setting-hint">Separate numbers with commas, semicolons, or new lines. Add only numbers whose owners agreed to receive alerts. Numbers are saved in this browser only. SMS is off by default and provider fees apply per recipient and message segment. Confirm the active provider's trial terms, current Philippines rates, Sender ID approval, and delivery to Globe, Smart/TNT, and DITO before relying on alerts.</p>
+          <p class="setting-hint">SMS needs the Cloudflare Worker URL in cloud_config.js, Firebase Anonymous Auth/App Check, and internet. The SMS provider API key stays on the Worker, not in this website. Up to 20 alerts can queue in this browser while offline; SMS cannot be delivered while fully offline. On reopening with queued alerts, SchoolHeat asks before retrying. No local bridge or Firebase Functions are needed for SMS.</p>
           <p class="setting-hint">Phone Push does not use SMS credits, but receiving phones need Wi-Fi/mobile data. Enable push on each receiving device. Firebase Functions may incur Google Cloud charges.</p>
           <button class="btn-secondary" style="width: 100%; margin-top: 10px;" onclick="app.testPushAlert()">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>

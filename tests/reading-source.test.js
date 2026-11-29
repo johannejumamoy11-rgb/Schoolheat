@@ -14,16 +14,156 @@ assert.match(script, appBootstrap);
 const isolatedScript = script.replace(appBootstrap, '');
 const context = { window: {} };
 vm.runInNewContext(
-  `${isolatedScript}\nglobalThis.SchoolHeatAppForTest = SchoolHeatApp;\nglobalThis.SchoolHeatLocationsForTest = LOCATIONS;\nglobalThis.SchoolHeatStatusColorForTest = getStatusColor;\nglobalThis.SchoolHeatAccessibleAccentForTest = getAccessibleAccent;\nglobalThis.SchoolHeatAccessibleColorForTest = getAccessibleColor;\nglobalThis.SchoolHeatContrastRatioForTest = getContrastRatio;\nglobalThis.SchoolHeatReadableTextColorForTest = getReadableTextColor;\nglobalThis.SchoolHeatCustomPaletteDefaultsForTest = CUSTOM_THEME_COLOR_DEFAULTS;\nglobalThis.SchoolHeatPaletteValidationForTest = getCustomPaletteValidationError;\nglobalThis.SchoolHeatPaletteNormalizationForTest = normalizeCustomPaletteColors;\nglobalThis.SchoolHeatColorPalettesForTest = APP_COLOR_PALETTES;\nglobalThis.SchoolHeatCustomAccentChoicesForTest = CUSTOM_ACCENT_CHOICES;\nglobalThis.SchoolHeatCustomPaletteGeneratorForTest = createCustomPaletteColors;`,
+  `${isolatedScript}\nglobalThis.SchoolHeatAppForTest = SchoolHeatApp;\nglobalThis.SchoolHeatLocationsForTest = LOCATIONS;\nglobalThis.SchoolHeatStatusColorForTest = getStatusColor;\nglobalThis.SchoolHeatAccessibleAccentForTest = getAccessibleAccent;\nglobalThis.SchoolHeatAccessibleColorForTest = getAccessibleColor;\nglobalThis.SchoolHeatContrastRatioForTest = getContrastRatio;\nglobalThis.SchoolHeatReadableTextColorForTest = getReadableTextColor;\nglobalThis.SchoolHeatCustomPaletteDefaultsForTest = CUSTOM_THEME_COLOR_DEFAULTS;\nglobalThis.SchoolHeatPaletteValidationForTest = getCustomPaletteValidationError;\nglobalThis.SchoolHeatPaletteNormalizationForTest = normalizeCustomPaletteColors;\nglobalThis.SchoolHeatColorPalettesForTest = APP_COLOR_PALETTES;\nglobalThis.SchoolHeatCustomAccentChoicesForTest = CUSTOM_ACCENT_CHOICES;\nglobalThis.SchoolHeatCustomPaletteGeneratorForTest = createCustomPaletteColors;\nglobalThis.SchoolHeatNormalizeTextSizeForTest = normalizeTextSize;globalThis.ForecastCandidatesForTest = FORECAST_CANDIDATE_MODELS;globalThis.ForecastHorizonForTest = FORECAST_HORIZON_MINUTES;globalThis.ForecastDefaultForTest = FORECAST_DEFAULT_MODEL;globalThis.ForecastMinHoldoutsForTest = FORECAST_MIN_HOLDOUTS;`,
   context
 );
 
 const app = Object.create(context.SchoolHeatAppForTest.prototype);
 
-test('removes file-import controls and implementation', () => {
-  assert.doesNotMatch(index, /history-upload|history-file-input|Choose data file/);
-  assert.doesNotMatch(script, /importReadingsFile|parseDelimitedText|parseXlsxFile|normalizeUploadedReadings/);
-  assert.doesNotMatch(script, /getReadingSourceLabel/);
+test('one data-file action updates History and the live forecast without user checks', () => {
+  assert.match(index, /id="history-file-input"/);
+  assert.match(index, /id="history-upload-button"/);
+  assert.match(index, /Choose data file/);
+  assert.doesNotMatch(index, /id="forecast-upload-code"/);
+  assert.doesNotMatch(index, /id="forecast-remember-code"/);
+  assert.doesNotMatch(index, /id="forecast-file-input"/);
+  assert.doesNotMatch(index, /id="forecast-upload-button"/);
+  assert.match(script, /async importReadingsFile\(file, options = \{\}\)/);
+  assert.match(script, /parseDelimitedText/);
+  assert.match(script, /parseXlsxFile/);
+  assert.match(script, /normalizeUploadedReadings/);
+  assert.match(script, /getReadingSourceLabel/);
+  assert.match(script, /async uploadDataFile\(file\)/);
+  assert.match(script, /await this\.uploadDataFile\(file\)/);
+  assert.match(script, /buildForecastCsvFromReadings/);
+  assert.match(script, /async publishForecastCsv\(csvText\)/);
+  assert.match(script, /startForecastRefreshPolling\(previousGeneratedAt\)/);
+  assert.match(script, /fetchPublishedForecast\(\)/);
+  assert.match(script, /forecastRefreshTimer = setTimeout/);
+  const publishMethod = script.match(/async publishForecastCsv\(csvText\) \{[\s\S]*?\n  \}\n/)?.[0] || '';
+  assert.doesNotMatch(publishMethod, /getAlertService|X-Firebase-AppCheck|X-Forecast-Upload-Code/);
+  assert.doesNotMatch(index, /access code|Firebase sign-in/);
+  assert.doesNotMatch(script, /sh_forecast_upload_code|restoreForecastUploadCode/);
+  assert.match(index, /saved in History and the same readings are used/);
+  assert.doesNotMatch(script, /GITHUB_TOKEN|ghp_[A-Za-z0-9]/);
+});
+
+test('free adaptive forecast retrains on upload and daily schedule', () => {
+  const workflow = fs.readFileSync(
+    path.join(__dirname, '..', '.github', 'workflows', 'generate-forecast.yml'),
+    'utf8'
+  );
+  const python = fs.readFileSync(
+    path.join(__dirname, '..', 'scripts', 'generate_forecast.py'),
+    'utf8'
+  );
+  const manual = fs.readFileSync(
+    path.join(__dirname, '..', 'manual', 'APP_OPERATION_MANUAL-en.md'),
+    'utf8'
+  );
+  const subtitle = 'Adaptive Python models retrain on every uploaded CSV and on a daily schedule, then the app refreshes the published forecast automatically.';
+  const i18nContext = { window: {} };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'locales.js'), 'utf8'), i18nContext);
+  const dictionaries = i18nContext.window.SCHOOLHEAT_I18N.translations;
+
+  assert.match(index, /Adaptive Python models retrain on every uploaded CSV and on a daily schedule/);
+  assert.match(workflow, /data\/schoolheat_readings\.csv/);
+  assert.match(workflow, /cron: '17 2 \* \* \*'/);
+  assert.match(workflow, /python scripts\/generate_forecast\.py/);
+  assert.match(python, /metrics = evaluate\(train_rows, models\)/);
+  assert.match(python, /model\.fit\(x_train, y_train\)/);
+  assert.match(script, /startForecastRefreshPolling\(previousGeneratedAt\)/);
+  assert.match(manual, /\*\*60-Minute Forecast\*\* is adaptive/);
+  for (const language of ['tl', 'ceb', 'war']) {
+    assert.ok(dictionaries[language][subtitle], `${language} needs the adaptive forecast subtitle`);
+  }
+});
+
+test('builds a validated six-column forecast CSV from imported readings', () => {
+  context.document = { getElementById: () => null };
+  const csv = app.buildForecastCsvFromReadings([
+    {
+      timestamp: '2026-11-03T07:00:00',
+      temperature: 29.933,
+      humidity: 77.767,
+      heatIndex: 36.843,
+      location: '3 Storey, 15 Classroom, DepEd SS Building',
+      source: 'demo',
+      isDemo: true
+    },
+    {
+      timestamp: '2026-11-03T07:00:00',
+      temperature: 29.933,
+      humidity: 77.767,
+      heatIndex: 36.843,
+      location: '3 Storey, 15 Classroom, DepEd SS Building'
+    },
+    {
+      timestamp: '2026-11-03T07:05:00',
+      temperature: 30.133,
+      humidity: 75.833,
+      heatIndex: 36.917,
+      location: '3 Storey, 15 Classroom, DepEd SS Building'
+    }
+  ]);
+  const lines = csv.trim().split(/\r?\n/);
+  assert.equal(lines[0], 'date,timestamp,device_id,location,temperature_c,relative_humidity_pct,heat_index_c');
+  assert.equal(lines.length, 3);
+  assert.match(lines[1], /^2026-11-03,07:00:00,1,"3 Storey, 15 Classroom, DepEd SS Building",29\.933,77\.767,36\.843$/);
+  assert.match(lines[2], /^2026-11-03,07:05:00,1,"3 Storey, 15 Classroom, DepEd SS Building",30\.133,75\.833,36\.917$/);
+});
+
+test('auto-refreshes the published forecast after an upload', async () => {
+  const callbacks = [];
+  context.setTimeout = callback => {
+    callbacks.push(callback);
+    return callbacks.length;
+  };
+  context.clearTimeout = () => {};
+  const status = { textContent: '' };
+  context.document = {
+    getElementById: id => id === 'forecast-upload-status' ? status : null
+  };
+  const poller = Object.create(context.SchoolHeatAppForTest.prototype);
+  const fresh = { generatedAt: new Date('2026-11-28T10:05:00Z'), value: 22.9 };
+  const previous = new Date('2026-11-28T10:00:00Z');
+  poller.publishedForecastCache = { at: Date.now(), value: { generatedAt: previous } };
+  poller.forecastComparisonCache = { key: 'old' };
+  poller.currentTab = 'dashboard';
+  let rendered = false;
+  poller.scheduleDashboardForecastRender = () => { rendered = true; };
+  poller.toast = () => {};
+  poller.fetchPublishedForecast = async () => fresh;
+
+  poller.startForecastRefreshPolling(previous);
+  assert.equal(callbacks.length, 1);
+  await callbacks[0]();
+
+  assert.equal(status.textContent, 'New 60-minute forecast published and loaded automatically.');
+  assert.equal(poller.publishedForecastCache.value, fresh);
+  assert.equal(poller.forecastComparisonCache, null);
+  assert.equal(rendered, true);
+  assert.equal(poller.forecastRefreshTimer, null);
+});
+
+test('local CSV import parses the supplied averages format', () => {
+  context.document = { getElementById: () => null };
+  app.settings = { tempOffset: 0, humidityOffset: 0 };
+  const rows = app.parseDelimitedText([
+    'Reading #,Location,Date,Time,Average Temperature (°C),Average Humidity (%),Average Heat Index (°C)',
+    '1,"3 Storey, 15 Classroom, DepEd SS Building",3-Nov-26,7:00:00,29.933,77.767,36.843',
+    '2,"3 Storey, 15 Classroom, DepEd SS Building",3-Nov-26,7:05:00,30.133,75.833,36.917'
+  ].join('\r\n'));
+  assert.equal(rows.length, 3);
+  assert.equal(rows[1][1], '3 Storey, 15 Classroom, DepEd SS Building');
+  const parsed = app.normalizeUploadedReadings(rows, 'readings.csv');
+  assert.equal(parsed.skipped, 0);
+  assert.equal(parsed.readings.length, 2);
+  assert.equal(parsed.readings[0].source, 'imported');
+  assert.equal(parsed.readings[0].location, '3 Storey, 15 Classroom, DepEd SS Building');
+  assert.equal(parsed.readings[0].temperature, 29.9);
+  assert.equal(parsed.readings[0].humidity, 77.8);
+  assert.equal(parsed.readings[0].sourceFile, 'readings.csv');
 });
 
 test('offers one-tap swatches plus one full-spectrum picker', () => {
@@ -61,6 +201,37 @@ test('shows the same labeled 4H gauge range on dashboard and monitor', () => {
   for (const label of ['Hayo', 'Hinay', 'Hinga', 'Hinto']) {
     assert.ok(index.includes(`>${label}</span>`));
   }
+});
+
+test('makes the heat-index gauge the visual focus on dashboard and monitor', () => {
+  const style = fs.readFileSync(path.join(__dirname, '..', 'style.css'), 'utf8');
+  assert.match(style, /GAUGE EMPHASIS/);
+  assert.match(style, /#tab-dashboard \.dashboard-gauge-block\s*\{[^}]*flex-basis: 260px;/);
+  assert.match(style, /#tab-dashboard \.reading-gauge-wrap\s*\{[^}]*width: min\(260px, 46vw\);[^}]*var\(--latest-reading-bg\)/);
+  assert.match(style, /#tab-monitor \.monitor-gauge-wrap\s*\{[^}]*max-width: 320px;[^}]*var\(--bg-card\)/);
+  assert.match(style, /#tab-dashboard \.gauge-value\s*\{[^}]*font-size: clamp\(2rem, 3\.6vw, 2\.8rem\)/);
+  assert.match(style, /#tab-monitor \.monitor-gauge-value\s*\{[^}]*font-size: 2\.6rem/);
+  assert.match(style, /\.gauge-range-key \.safe\s*\{[^}]*background: color-mix/);
+  assert.match(script, /ctx\.lineWidth = lineWidth \* 0\.58;[\s\S]{0,80}ctx\.globalAlpha = 0\.32;/);
+  assert.match(script, /ctx\.lineWidth = lineWidth \* 0\.55;[\s\S]{0,80}ctx\.globalAlpha = 0\.4;/);
+});
+
+test('uses the wide monitor card without oversizing the gauge or classification', () => {
+  const style = fs.readFileSync(path.join(__dirname, '..', 'style.css'), 'utf8');
+  const locales = fs.readFileSync(path.join(__dirname, '..', 'locales.js'), 'utf8');
+  assert.match(index, /class="monitor-gauge-details"/);
+  assert.match(index, /class="monitor-classification"/);
+  assert.match(index, /id="monitor-gauge-status" aria-live="polite"/);
+  assert.match(style, /MONITOR GAUGE & CLASSIFICATION FOCUS/);
+  assert.match(style, /#tab-monitor \.monitor-gauge-status\s*\{[^}]*font-size: clamp\(1\.5rem, 3vw, 2\.1rem\)/);
+  assert.match(style, /@media \(min-width: 820px\) \{[\s\S]*?#tab-monitor \.monitor-gauge-card\s*\{[^}]*grid-template-areas:/);
+  assert.match(style, /"gauge details"/);
+  assert.match(style, /"note note"/);
+  assert.match(style, /#tab-monitor \.monitor-gauge-details\s*\{[^}]*justify-content: space-between[^}]*min-height: 280px/);
+  assert.match(style, /#tab-monitor \.monitor-scales\s*\{[^}]*flex-direction: column/);
+  assert.match(style, /@media \(min-width: 1100px\) \{[\s\S]*?#tab-monitor \.monitor-gauge-wrap\s*\{[^}]*min-height: 300px/);
+  assert.match(script, /if \(this\.currentTab === 'monitor'\) \{\s*this\.updateMonitorGauge\(\);\s*\}/);
+  assert.equal(locales.split(`'DepEd 4H classification':`).length - 1, 3);
 });
 
 test('keeps the latest-reading card neutral instead of using the selected accent as a giant background', () => {
@@ -297,7 +468,7 @@ test('uses the active theme color for chart risk statuses', () => {
   }
 });
 
-test('skips model evaluation when the latest eligible forecast reading is stale', () => {
+test('shows the pending published forecast without evaluating local JS models', async () => {
   const forecastApp = Object.create(context.SchoolHeatAppForTest.prototype);
   const attributes = {};
   let selectedTab = '';
@@ -315,22 +486,264 @@ test('skips model evaluation when the latest eligible forecast reading is stale'
   context.document = { getElementById: id => elements[id] || null };
   forecastApp.translateText = text => text;
   forecastApp.switchTab = tab => { selectedTab = tab; };
-  forecastApp.getMinuteForecastHistory = () => ({
-    history: [{ minute: Math.floor((Date.now() - 60 * 60 * 1000) / 60000) }]
+  forecastApp.currentTab = 'dashboard';
+  forecastApp.buildForecastComparison = async () => ({
+    published: true,
+    pending: true,
+    message: 'The scheduled Python forecast has not run yet.',
+    horizonMinutes: 60
   });
-  forecastApp.buildForecastComparison = () => {
-    throw new Error('A stale reading must not trigger forecast model evaluation.');
+  forecastApp.getBestForecastModel = () => {
+    throw new Error('A pending forecast must not select a local JS model.');
   };
 
-  forecastApp.renderDashboardForecast();
+  await forecastApp.renderDashboardForecast();
 
   assert.equal(elements['dashboard-forecast-empty'].hidden, false);
   assert.equal(elements['dashboard-forecast-content'].hidden, true);
-  assert.equal(elements['dashboard-forecast-empty-title'].textContent, 'No recent sensor reading');
-  assert.equal(elements['dashboard-forecast-action-label'].textContent, 'Open Sensor Monitor');
+  assert.equal(elements['dashboard-forecast-empty-title'].textContent, 'Forecast not generated');
+  assert.match(elements['dashboard-forecast-empty-detail'].textContent, /Python forecast/);
+  assert.equal(elements['dashboard-forecast-action-label'].textContent, 'View forecast details');
   elements['dashboard-forecast-action'].onclick();
-  assert.equal(selectedTab, 'monitor');
-  assert.match(attributes['aria-label'], /no recent/);
+  assert.equal(selectedTab, 'forecast');
+  assert.match(attributes['aria-label'], /not been generated/);
+});
+
+test('normalizes the published 60-minute forecast and selects the combined RMSE/MAPE rank', () => {
+  const publishedApp = Object.create(context.SchoolHeatAppForTest.prototype);
+  const now = Date.now();
+  const at = minutes => new Date(now + minutes * 60000).toISOString();
+  const metric = rmse => ({
+    mae: rmse * 0.8,
+    rmse,
+    mape: 2,
+    r2: 0.9,
+    samples: 12,
+    hazardMisses: 0,
+    hazardSamples: 2,
+    hazardMissRate: 0,
+    evaluationStart: at(-720),
+    evaluationEnd: at(-60)
+  });
+  const payload = {
+    schemaVersion: 1,
+    status: 'ready',
+    horizonMinutes: 60,
+    generatedAt: at(0),
+    dataStart: at(-1440),
+    dataEnd: at(0),
+    deviceId: '1',
+    location: 'Classroom device 1',
+    current: { minute: Math.floor(now / 60000), date: at(0), value: 36 },
+    forecast: [{ date: at(60), value: 38, status: 'danger' }],
+    history: [{ minute: Math.floor(now / 60000) - 5, date: at(-5), value: 35.8 }],
+    models: {
+      'random-forest': { value: 37.5, status: 'danger' },
+      'xgboost-style': { value: 38, status: 'danger' },
+      'lightgbm-style': { value: 37.9, status: 'danger' }
+    },
+    bestModel: 'xgboost-style',
+    metrics: {
+      'random-forest': metric(1.2),
+      'xgboost-style': metric(0.9),
+      'lightgbm-style': metric(1.0)
+    },
+    trainingSamples: 900
+  };
+
+  const normalized = publishedApp.normalizePublishedForecast(payload);
+  assert.equal(normalized.published, true);
+  assert.equal(normalized.pending, false);
+  assert.equal(normalized.horizonMinutes, 60);
+  assert.equal(normalized.history.length, 1);
+
+  const best = publishedApp.getBestForecastModel(normalized);
+  assert.equal(best.name, 'xgboost-style');
+  assert.equal(best.label, 'XGBoost (Python)');
+  assert.equal(best.metric.rmse, 0.9);
+});
+
+test('honors the published best model when holdouts are provisional', () => {
+  const provisionalApp = Object.create(context.SchoolHeatAppForTest.prototype);
+  const metric = rmse => ({
+    mae: rmse * 0.8, rmse, mape: 2, r2: 0.8, samples: 9,
+    hazardMisses: 0, hazardSamples: 9, hazardMissRate: 0
+  });
+  const best = provisionalApp.getBestForecastModel({
+    bestModel: 'random-forest',
+    models: {
+      'random-forest': { value: 35.47, status: 'danger' },
+      'xgboost-style': { value: 37.42, status: 'danger' },
+      'lightgbm-style': { value: 37.28, status: 'danger' }
+    },
+    metrics: {
+      'random-forest': metric(2.202),
+      'xgboost-style': metric(2.3325),
+      'lightgbm-style': metric(2.5933)
+    }
+  });
+
+  assert.equal(best.name, 'random-forest');
+  assert.equal(best.label, 'Random Forest (Python)');
+  assert.equal(best.metric.samples, 9);
+  assert.equal(best.result.value, 35.47);
+});
+
+test('uses RMSE and MAPE together when choosing the best model', () => {
+  const rankApp = Object.create(context.SchoolHeatAppForTest.prototype);
+  const metric = (rmse, mape) => ({
+    mae: rmse * 0.8, rmse, mape, r2: 0.9, samples: 12,
+    hazardMisses: 0, hazardSamples: 2, hazardMissRate: 0
+  });
+  const best = rankApp.getBestForecastModel({
+    bestModel: 'xgboost-style',
+    models: {
+      'random-forest': { value: 35, status: 'danger' },
+      'xgboost-style': { value: 36, status: 'danger' },
+      'lightgbm-style': { value: 37, status: 'danger' }
+    },
+    metrics: {
+      'random-forest': metric(1.0, 3.0),
+      'xgboost-style': metric(2.0, 1.0),
+      'lightgbm-style': metric(3.0, 2.0)
+    }
+  });
+
+  assert.equal(best.name, 'xgboost-style');
+  assert.equal(best.metric.rmse, 2.0);
+  assert.equal(best.metric.mape, 1.0);
+});
+
+test('publishes a real Python 60-minute forecast job', () => {
+  const root = path.join(__dirname, '..');
+  for (const file of [
+    'forecast.json',
+    'requirements-forecast.txt',
+    'scripts/generate_forecast.py',
+    '.github/workflows/generate-forecast.yml',
+    'data/schoolheat_readings.csv',
+    'data/schoolheat_forecast_source.json'
+  ]) {
+    assert.ok(fs.existsSync(path.join(root, file)), `${file} should exist`);
+  }
+
+  const publishedForecast = JSON.parse(fs.readFileSync(path.join(root, 'forecast.json'), 'utf8'));
+  assert.equal(publishedForecast.horizonMinutes, 60);
+  if (publishedForecast.status === 'pending') {
+    assert.equal(publishedForecast.generatedAt, null);
+  } else {
+    assert.equal(publishedForecast.status, 'ready');
+    assert.match(publishedForecast.generatedAt, /^\d{4}-\d{2}-\d{2}T/);
+    assert.ok(publishedForecast.bestModel);
+    const rankedModels = Object.entries(publishedForecast.metrics)
+      .filter(([, metric]) => Number.isFinite(metric.rmse) && Number.isFinite(metric.mape));
+    if (rankedModels.length) {
+      const rmseOrder = [...rankedModels].sort((a, b) => a[1].rmse - b[1].rmse).map(([name]) => name);
+      const mapeOrder = [...rankedModels].sort((a, b) => a[1].mape - b[1].mape).map(([name]) => name);
+      const rank = name => rmseOrder.indexOf(name) + mapeOrder.indexOf(name);
+      const topModel = [...rankedModels]
+        .sort((a, b) => rank(a[0]) - rank(b[0]) || a[1].rmse - b[1].rmse)[0][0];
+      assert.equal(publishedForecast.bestModel, topModel);
+    }
+  }
+
+  const requirements = fs.readFileSync(path.join(root, 'requirements-forecast.txt'), 'utf8');
+  for (const dependency of [
+    'numpy==2.3.5',
+    'pandas==2.2.3',
+    'scikit-learn==1.8.0',
+    'xgboost==3.1.3',
+    'lightgbm==4.6.0'
+  ]) {
+    assert.ok(requirements.includes(dependency), `${dependency} should be pinned`);
+  }
+
+  const python = fs.readFileSync(path.join(root, 'scripts', 'generate_forecast.py'), 'utf8');
+  assert.match(python, /from sklearn\.ensemble import RandomForestRegressor/);
+  assert.match(python, /from xgboost import XGBRegressor/);
+  assert.match(python, /from lightgbm import LGBMRegressor/);
+  assert.match(python, /HORIZON_MINUTES = 60/);
+  assert.match(python, /out\["minute_of_day"\] >= SCHOOL_START_MINUTE/);
+  assert.match(python, /SOURCE_METADATA/);
+  assert.match(python, /load_source_metadata\(\)/);
+  assert.match(python, /metadata\.get\("locationNote"\)/);
+  assert.match(python, /VALIDATION_DAYS = 4/);
+  assert.match(python, /all_dates\[-VALIDATION_DAYS:\]/);
+  assert.doesNotMatch(python, /all_dates\[8:\]/);
+  assert.match(python, /def selection_ranks\(metrics: dict\) -> dict:/);
+  assert.match(python, /lowest equal-weight combined RMSE and MAPE rank/i);
+  assert.match(python, /history_start = latest\["date"\] - pd\.Timedelta\(minutes=HORIZON_MINUTES\)/);
+  assert.doesNotMatch(python, /full\.tail\(HORIZON_STEPS\)/);
+  assert.doesNotMatch(python, /metric\["samples"\] >= MIN_HOLDOUTS/);
+  assert.match(python, /Fewer than \{MIN_HOLDOUTS\} holdout samples are available, so this forecast is provisional\./);
+  assert.doesNotMatch(python, /send_sms|twilio|semaphore/i);
+
+  const workflow = fs.readFileSync(
+    path.join(root, '.github', 'workflows', 'generate-forecast.yml'),
+    'utf8'
+  );
+  assert.match(workflow, /workflow_dispatch:/);
+  assert.doesNotMatch(workflow, /branches:\s*\n\s*- forecast-python-60min-test/);
+  assert.match(workflow, /github\.event_name != 'push' \|\| github\.actor != 'github-actions\[bot\]'/);
+  assert.match(workflow, /cron: '17 2 \* \* \*'/);
+  assert.match(workflow, /python-version: '3\.11'/);
+  assert.match(workflow, /python -m pip install -r requirements-forecast\.txt/);
+  assert.match(workflow, /FORECAST_DEVICE_ID: \$\{\{ vars\.FORECAST_DEVICE_ID \}\}/);
+  assert.match(workflow, /git add forecast\.json/);
+
+  const csvHeader = fs.readFileSync(path.join(root, 'data', 'schoolheat_readings.csv'), 'utf8')
+    .split(/\r?\n/)[0]
+    .trim();
+  assert.equal(
+    csvHeader,
+    'date,timestamp,device_id,temperature_c,relative_humidity_pct,heat_index_c'
+  );
+  const csvRows = fs.readFileSync(path.join(root, 'data', 'schoolheat_readings.csv'), 'utf8')
+    .trim()
+    .split(/\r?\n/);
+  assert.match(csvRows[csvRows.length - 1], /^\d{4}-\d{2}-\d{2},\d{2}:\d{2}:\d{2},/);
+  const sourceMetadata = JSON.parse(
+    fs.readFileSync(path.join(root, 'data', 'schoolheat_forecast_source.json'), 'utf8')
+  );
+  assert.equal(sourceMetadata.location, '3 Storey, 15 Classroom, DepEd SS Building');
+  assert.match(sourceMetadata.locationNote, /series key/i);
+
+  assert.deepEqual([...context.ForecastCandidatesForTest], [
+    'random-forest', 'xgboost-style', 'lightgbm-style'
+  ]);
+  assert.equal(context.ForecastHorizonForTest, 60);
+  assert.equal(context.ForecastDefaultForTest, 'xgboost-style');
+  assert.equal(context.ForecastMinHoldoutsForTest, 10);
+
+  const serviceWorker = fs.readFileSync(path.join(root, 'service-worker.js'), 'utf8');
+  assert.match(serviceWorker, /pathname\.endsWith\('\/forecast\.json'\)/);
+  assert.match(serviceWorker, /fetch\(e\.request, \{ cache: 'reload' \}\)/);
+  assert.match(serviceWorker, /caches\.open\(CACHE_NAME\)\.then\(cache => cache\.put\(requestUrl\.href, copy\)\)/);
+  assert.match(index, /60-Minute Forecast/);
+  assert.doesNotMatch(index, /30-Minute Forecast|30 Minutes Ahead|custom JavaScript|offline custom JavaScript models|at least 12 complete/i);
+
+  const i18nContext = { window: {} };
+  vm.runInNewContext(fs.readFileSync(path.join(root, 'locales.js'), 'utf8'), i18nContext);
+  const dictionaries = i18nContext.window.SCHOOLHEAT_I18N.translations;
+  const pendingMessage = 'The scheduled Python forecast has not run yet. A real 60-minute forecast using Random Forest, XGBoost, and LightGBM will appear after the GitHub Actions workflow completes.';
+  for (const language of ['tl', 'ceb', 'war']) {
+    assert.ok(dictionaries[language]['Forecast not generated'], `${language} needs the pending forecast title`);
+    assert.ok(
+      dictionaries[language][pendingMessage],
+      `${language} needs the pending forecast message`
+    );
+  }
+
+  for (const language of ['en', 'tl', 'ceb', 'war']) {
+    const manual = fs.readFileSync(
+      path.join(root, 'manual', `APP_OPERATION_MANUAL-${language}.md`),
+      'utf8'
+    );
+    assert.doesNotMatch(
+      manual,
+      /30-Minute Forecast|Tagna sa 30 Minutos|30-Minolutong|30-minutong outlook|Tagna sa 30 minutos|Paglantaw ha 30 minutos/
+    );
+  }
 });
 
 test('forecast validation yields between bounded walk-forward folds', async () => {
@@ -342,6 +755,7 @@ test('forecast validation yields between bounded walk-forward folds', async () =
     return setTimeout(callback, 0);
   };
   validationApp.getForecastSeed = () => 1;
+  validationApp.getExtendedMlrFeatures = features => features;
   validationApp.fitForecastModel = () => () => 0;
   validationApp.getStatus = () => 'safe';
   const examples = Array.from({ length: 14 }, (_, index) => ({
@@ -463,6 +877,197 @@ test('keeps history to one page, hides ordinary source labels, and filters all r
   assert.match(list.innerHTML, /DEMO DATA/);
 });
 
+test('draws heat-index bar graphs and peak for each saved location in history', () => {
+  const style = fs.readFileSync(path.join(__dirname, '..', 'style.css'), 'utf8');
+  const locales = fs.readFileSync(path.join(__dirname, '..', 'locales.js'), 'utf8');
+  assert.match(index, /id="location-trend-grid"/);
+  assert.match(index, /Heat Index by Location/);
+  assert.match(script, /renderLocationTrends\(\)/);
+  assert.match(script, /this\.renderLocationTrends\(\);/);
+  assert.match(script, /setupLocationTrendEvents\(\)/);
+  assert.match(script, /this\.setupLocationTrendEvents\(\);/);
+  assert.match(style, /Location Heat Index Bar Graphs/);
+  for (const key of [
+    'Heat Index by Location',
+    'Highest heat index',
+    'Cards are sorted by highest heat index. Tap a bar to see its time, heat index, and status.',
+    'Tap a bar',
+    'Selected reading:',
+    'Oldest',
+    'Newest',
+    'No saved readings yet'
+  ]) {
+    assert.equal(locales.split(`'${key}':`).length - 1, 3, `${key} is translated into tl, ceb, and war`);
+  }
+
+  const grid = { innerHTML: '' };
+  context.document = {
+    getElementById: id => id === 'location-trend-grid' ? grid : null
+  };
+  app.readings = [
+    { location: 'Room A', status: 'safe', heatIndex: 28, timestamp: '2026-11-27T01:00:00Z' },
+    { location: 'Room A', status: 'danger', heatIndex: 39, timestamp: '2026-11-27T02:00:00Z' },
+    { location: 'Room B', status: 'caution', heatIndex: 31, timestamp: '2026-11-27T01:30:00Z' },
+    { location: '', status: 'safe', heatIndex: 50, timestamp: '2026-11-27T03:00:00Z' }
+  ];
+  app.escapeHTML = text => String(text);
+  app.translateText = text => text;
+  app.renderLocationTrends();
+
+  assert.equal((grid.innerHTML.match(/class="location-trend-item"/g) || []).length, 2);
+  assert.ok(grid.innerHTML.indexOf('Room A') < grid.innerHTML.indexOf('Room B'), 'highest location is first');
+  assert.match(grid.innerHTML, /39\.0°C/);
+  assert.match(grid.innerHTML, /31\.0°C/);
+  assert.doesNotMatch(grid.innerHTML, /50\.0°C/);
+  assert.equal((grid.innerHTML.match(/class="location-trend-bar-button"/g) || []).length, 3);
+  assert.equal((grid.innerHTML.match(/class="location-trend-bar [a-z]+ peak"/g) || []).length, 2);
+  assert.match(style, /\.location-trend-bar-button\s*\{\s*flex: 0 0 44px;/);
+  assert.match(grid.innerHTML, /class="location-trend-axis"><span>Oldest<\/span><span>Newest<\/span>/);
+  assert.match(grid.innerHTML, /class="location-trend-detail" aria-live="polite" hidden/);
+  assert.match(grid.innerHTML, /class="location-trend-hint">Tap a bar/);
+  assert.match(grid.innerHTML, /data-label="[^"]*39\.0°C/);
+  assert.match(grid.innerHTML, /title="[^"]*39\.0°C/);
+  assert.doesNotMatch(grid.innerHTML, /<svg/);
+  assert.doesNotMatch(grid.innerHTML, /<rect/);
+  assert.doesNotMatch(grid.innerHTML, /<polyline/);
+});
+
+test('shows reading details when a location bar is tapped', () => {
+  let clickHandler = null;
+  const grid = { addEventListener: (type, handler) => { if (type === 'click') clickHandler = handler; } };
+  context.document = {
+    getElementById: id => id === 'location-trend-grid' ? grid : null
+  };
+  const interactionApp = Object.create(context.SchoolHeatAppForTest.prototype);
+  interactionApp.translateText = text => text;
+  interactionApp.setupLocationTrendEvents();
+
+  const classes = new Set();
+  const attributes = {};
+  const button = {
+    classList: {
+      contains: name => classes.has(name),
+      add: name => classes.add(name),
+      remove: name => classes.delete(name)
+    },
+    dataset: { label: 'Nov 27, 2026 • 39.0°C • Hinga' },
+    setAttribute: (name, value) => { attributes[name] = value; },
+    closest: selector => {
+      if (selector === '.location-trend-bar-button') return button;
+      if (selector === '.location-trend-item') return card;
+      return null;
+    }
+  };
+  const detail = { textContent: '', hidden: true };
+  const card = {
+    querySelector: selector => selector === '.location-trend-detail' ? detail : null,
+    querySelectorAll: () => [button]
+  };
+
+  clickHandler({ target: button });
+  assert.equal(detail.textContent, 'Selected reading: Nov 27, 2026 • 39.0°C • Hinga');
+  assert.equal(detail.hidden, false);
+  assert.equal(attributes['aria-pressed'], 'true');
+  assert.ok(classes.has('active'));
+
+  clickHandler({ target: button });
+  assert.equal(detail.textContent, '');
+  assert.equal(detail.hidden, true);
+  assert.equal(attributes['aria-pressed'], 'false');
+  assert.ok(!classes.has('active'));
+});
+
+test('shows what each overview classification means and explains it on hover or focus', () => {
+  const style = fs.readFileSync(path.join(__dirname, '..', 'style.css'), 'utf8');
+  const locales = fs.readFileSync(path.join(__dirname, '..', 'locales.js'), 'utf8');
+  assert.equal(
+    (index.match(/<div class="status-card [a-z]+" data-status="[a-z]+" tabindex="0" aria-describedby="tooltip-[a-z]+">/g) || []).length,
+    4
+  );
+  assert.deepEqual(
+    [...index.matchAll(/<div class="status-meaning">([^<]+)<\/div>/g)].map(match => match[1]),
+    ['Continue', 'Ease-in', 'Check-in', 'Stop']
+  );
+  assert.deepEqual(
+    [...index.matchAll(/<div class="status-tooltip" role="tooltip" id="tooltip-[a-z]+">\s*<span class="status-tooltip-detail">([^<]+)<\/span>\s*<span class="status-tooltip-source">([^<]+)<\/span>\s*<\/div>/g)].map(match => match[1]),
+    [
+      'Hayo (Continue): Continue in-person classroom learning. In heat, scheduled hydration breaks and cooler-hour outdoor activities.',
+      'Hinay (Ease-in): Ease into structured distance learning. In heat, shorten face-to-face hours or use hybrid/home-based schedules.',
+      'Hinga (Check-in): Check-ins and light distance learning. In heat, suspend face-to-face classes and reduce academic demands.',
+      'Hinto (Stop): All forms of learning are suspended. In heat, stop face-to-face and home-based activities; safety checks come first.'
+    ]
+  );
+  assert.deepEqual(
+    [...index.matchAll(/<span class="status-tooltip-source">([^<]+)<\/span>/g)].map(match => match[1]),
+    Array(4).fill('DepEd basis: DO No. 014, s. 2026 · DM No. 064, s. 2026')
+  );
+  assert.match(index, /<p class="status-source">Sources: DO No\. 014, s\. 2026 \(4H levels\) and DM No\. 064, s\. 2026 \(heat actions\)\. Hover or focus a card for details\.<\/p>/);
+  assert.doesNotMatch(index, /memorandum-card|DM_s2026_064r\.pdf|DO_s2026_014r\.pdf/);
+  assert.doesNotMatch(index, /classification-dialog|classification-hint/);
+  assert.doesNotMatch(script, /CLASSIFICATION_DETAILS|setupClassificationCards|showClassificationDialog/);
+  assert.match(style, /\.status-meaning/);
+  assert.match(style, /\.status-tooltip/);
+  assert.match(style, /\.status-card:hover \.status-tooltip/);
+  assert.match(style, /\.status-card:focus \.status-tooltip/);
+  assert.match(style, /\.status-card:focus-within \.status-tooltip/);
+  assert.match(style, /cursor: help;/);
+  assert.match(style, /border-color: var\(--status-accent\);/);
+  assert.match(style, /html\[data-theme\] #tab-dashboard \.status-card:hover/);
+  assert.match(style, /\.status-card:hover \.status-meaning/);
+  assert.match(style, /border: 1px solid var\(--status-accent\);/);
+  assert.match(style, /border-right: 1px solid var\(--status-accent\);/);
+  assert.match(style, /\.status-source/);
+  assert.match(style, /\.status-tooltip-detail/);
+  assert.match(style, /\.status-tooltip-source/);
+  assert.match(style, /@media \(max-height: 650px\)/);
+  assert.match(style, /@media \(max-height: 650px\) and \(min-width: 761px\)/);
+  assert.match(style, /top: calc\(100% \+ 6px\)/);
+  assert.match(style, /#tab-dashboard > \.status-grid \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}/);
+  for (const key of [
+    'Continue',
+    'Ease-in',
+    'Check-in',
+    'Stop',
+    'Hayo (Continue): Continue in-person classroom learning. In heat, scheduled hydration breaks and cooler-hour outdoor activities.',
+    'Hinay (Ease-in): Ease into structured distance learning. In heat, shorten face-to-face hours or use hybrid/home-based schedules.',
+    'Hinga (Check-in): Check-ins and light distance learning. In heat, suspend face-to-face classes and reduce academic demands.',
+    'Hinto (Stop): All forms of learning are suspended. In heat, stop face-to-face and home-based activities; safety checks come first.',
+    'Sources: DO No. 014, s. 2026 (4H levels) and DM No. 064, s. 2026 (heat actions). Hover or focus a card for details.',
+    'DepEd basis: DO No. 014, s. 2026 · DM No. 064, s. 2026'
+  ]) {
+    assert.equal(locales.split(`'${key}':`).length - 1, 3, `${key} is translated into tl, ceb, and war`);
+  }
+});
+
+test('caps impossible heat-index values and keeps demo readings realistic', () => {
+  assert.match(script, /const cappedHeatIndexC = Math\.min\(54, heatIndexC\);/);
+  assert.match(script, /if \(readingsChanged\) localStorage\.setItem\('sh_readings'/);
+  assert.match(script, /const temp = 26 \+ Math\.random\(\) \* 7 \+ \(hour - 12\) \* 0\.2;/);
+  assert.match(script, /const hum = 45 \+ Math\.random\(\) \* 30;/);
+
+  const demoApp = Object.create(context.SchoolHeatAppForTest.prototype);
+  assert.equal(demoApp.calculateHeatIndex(41, 90), 54);
+  assert.ok(demoApp.calculateHeatIndex(30, 65) < 40);
+
+  demoApp.readings = [];
+  demoApp.currentTab = 'dashboard';
+  demoApp.updateDashboard = () => {};
+  demoApp.renderHistory = () => {};
+  demoApp.renderMap = () => {};
+  demoApp.saveReadings = () => {};
+  const originalRandom = Math.random;
+  Math.random = () => 0.999;
+  try {
+    demoApp.generateDemoData(true);
+  } finally {
+    Math.random = originalRandom;
+  }
+  assert.ok(demoApp.readings.length > 0);
+  assert.ok(demoApp.readings.every(reading => reading.heatIndex <= 50));
+  assert.ok(demoApp.readings.every(reading => reading.temperature <= 35.1));
+  assert.ok(demoApp.readings.every(reading => reading.humidity <= 75));
+});
+
 test('counts mapped pins and saved location names separately in the dashboard summary', () => {
   const coverageAttributes = {};
   const coverageFill = { style: {} };
@@ -578,6 +1183,128 @@ test('keeps the offline shell independent of the optional campus illustration', 
   assert.doesNotMatch(index, /campus-heat-atlas\.svg/);
 });
 
+test('shows one flat campus map with user-marked pins', () => {
+  const style = fs.readFileSync(path.join(__dirname, '..', 'style.css'), 'utf8');
+  const serviceWorker = fs.readFileSync(path.join(__dirname, '..', 'service-worker.js'), 'utf8');
+  const locales = fs.readFileSync(path.join(__dirname, '..', 'locales.js'), 'utf8');
+  const referencePath = path.join(__dirname, '..', 'assets', 'mnhs-campus-reference.png');
+
+  assert.ok(fs.existsSync(referencePath), `${referencePath} exists`);
+  assert.match(serviceWorker, /\.\/assets\/mnhs-campus-reference\.png/);
+  assert.doesNotMatch(serviceWorker, /campus-map\.(png|jpg)/);
+  assert.doesNotMatch(serviceWorker, /mnhs-campus-whole\.png/);
+  assert.equal((index.match(/src="assets\/mnhs-campus-reference\.png"/g) || []).length, 2);
+  assert.doesNotMatch(index, /assets\/campus-map\.(png|jpg)/);
+  assert.doesNotMatch(index, /mnhs-campus-whole\.png/);
+  assert.doesNotMatch(index, /campus-gallery|school-map-heading/);
+  assert.doesNotMatch(index, /campus-reference-(stage|tilt|glare)/);
+  assert.doesNotMatch(index, /3D-style|map-fallback|campus-preview-image-button/);
+  assert.match(index, /id="map-pins"/);
+  assert.doesNotMatch(index, /id="campus-reference-pins"/);
+  assert.match(index, /id="campus-reference-caption"/);
+  assert.match(index, /Flat campus image · pins follow the marked building positions\./);
+  assert.match(index, /<h3>School map<\/h3>/);
+  assert.match(index, /id="map-scroll-wrap"/);
+  assert.match(index, /id="map-zoom-in"/);
+  assert.match(index, /dashboard-map-preview-button/);
+  assert.match(style, /\.campus-map-pins \.map-pin\.tooltip-below \.map-pin-tooltip/);
+  assert.match(style, /\.campus-map-pins \.map-pin\.tooltip-right \.map-pin-tooltip/);
+  assert.match(style, /\.campus-map-pins \.map-pin\.tooltip-left \.map-pin-tooltip/);
+  assert.match(style, /\.dashboard-map-preview/);
+  assert.match(style, /\.dashboard-map-pin/);
+  assert.match(style, /\.campus-map-pins \.map-pin\s*\{[^}]*width: 22px;[^}]*height: 22px;/);
+  assert.match(style, /\.campus-map-pins \.map-pin::before\s*\{[^}]*width: 16px;[^}]*height: 16px;/);
+  assert.match(style, /border: 2px solid #fffdf6;/);
+  assert.match(style, /--pin-ring: 0 0 0 1px rgba\(8, 16, 14, 0\.7\)/);
+  assert.match(style, /box-shadow: var\(--pin-ring\);/);
+  assert.doesNotMatch(style, /pin-pulse|--pin-glow/);
+  assert.match(style, /\.dashboard-map-pin\s*\{[^}]*width: 8px;[^}]*height: 8px;/);
+  assert.match(index, /id="choose-location-on-map"/);
+  assert.match(index, /id="location-picker-hint"/);
+  assert.match(index, /id="map-pick-banner"/);
+  assert.match(script, /updateLocationPickerUI\(\)/);
+  assert.match(script, /syncSelectedMapPin\(\)/);
+  assert.match(script, /classList\.toggle\('selected', Boolean\(loc\)/);
+  assert.match(style, /\.map-pin\.selected::before \{ outline: 2px solid var\(--accent-blue\);/);
+  assert.match(style, /\.sr-only\s*\{[^}]*position: absolute;[^}]*clip: rect\(0, 0, 0, 0\)/);
+  assert.match(style, /@media \(pointer: coarse\), \(max-width: 760px\)/);
+  assert.match(index, /id="monitor-steps"/);
+  assert.match(index, /id="input-values-hint"/);
+  assert.match(index, /id="monitor-form-status"[^>]*hidden/);
+  assert.match(script, /openMapLocationPicker\(\)/);
+  assert.match(script, /finishMapLocationPicker\(loc\)/);
+  assert.match(script, /if \(this\.mapLocationPickMode && loc\)[\s\S]*?this\.finishMapLocationPicker\(loc\)/);
+  assert.match(script, /if \(this\.mapLocationPickMode && tabId !== 'map'\) this\.clearMapLocationPicker\(\)/);
+  assert.doesNotMatch(style, /\.campus-reference-tilt|rotateX\(var\(--campus-rx/);
+  assert.doesNotMatch(style, /\.map-fallback|\.svg-map/);
+  assert.match(script, /const CAMPUS_IMAGE_PINS = \[/);
+  assert.equal((script.match(/number: \d+, x: [\d.]+, y: [\d.]+/g) || []).length, 29);
+  for (let number = 1; number <= 29; number++) {
+    assert.match(script, new RegExp(`number: ${number}, x: [\\d.]+, y: [\\d.]+`));
+  }
+  assert.match(script, /renderMap\(\)[\s\S]*?getElementById\('map-pins'\)[\s\S]*?CAMPUS_IMAGE_PINS\.map/);
+  assert.match(script, /if \(pin\.y < 60\) edgeClasses\.push\('tooltip-below'\)/);
+  assert.match(script, /if \(pin\.x < 24\) edgeClasses\.push\('tooltip-right'\)/);
+  assert.match(script, /if \(pin\.x > 73\) edgeClasses\.push\('tooltip-left'\)/);
+  assert.match(script, /setupMapZoomControls\(\)/);
+  assert.doesNotMatch(script, /setupCampusReferenceTilt|tryNextMapImage|assets\/campus-map\.(png|jpg)/);
+  assert.doesNotMatch(script, /setupCampusGallery/);
+  assert.doesNotMatch(script, /campus-gallery-choice/);
+
+  for (const label of [
+    'MNHS CAMPUS VIEW',
+    'School map',
+    'Mahaplag National High School campus map with heat pins',
+    'Flat campus image · pins follow the marked building positions.'
+  ]) {
+    assert.match(locales, new RegExp(`'${label}':`));
+  }
+});
+
+test('uses plain monitor guidance and inline feedback in every language', () => {
+  const locales = fs.readFileSync(path.join(__dirname, '..', 'locales.js'), 'utf8');
+  const guidanceKeys = [
+    '1. Choose a location · 2. Enter temperature and humidity · 3. Save or sync',
+    'Type the numbers from your sensor here. The heat index updates as you type.',
+    'Heat index estimate',
+    'Choose a location first.',
+    'Enter a temperature from 0 to 60°C.',
+    'Enter humidity from 0 to 100%.',
+    'Temperature must be from 0 to 60°C.',
+    'Humidity must be from 0 to 100%.',
+    'Saved. You can add another reading.'
+  ];
+  for (const key of guidanceKeys) {
+    assert.equal(locales.split(`'${key}':`).length - 1, 3, `${key} is translated into tl, ceb, and war`);
+  }
+  assert.match(script, /setMonitorFormStatus\(messageKey, type = 'info'\)/);
+  assert.match(script, /this\.setMonitorFormStatus\('Choose a location first\.', 'warning'\)/);
+  assert.match(script, /this\.setMonitorFormStatus\('Saved\. You can add another reading\.', 'success'\)/);
+  assert.match(script, /event\.key !== 'Enter'/);
+  assert.match(script, /this\.clearMonitorFormStatus\(\);\s*this\.updatePreview\(\)/);
+  assert.match(script, /this\.updateLocationPickerUI\(\);\s*this\.applyMonitorFormStatus\(\)/);
+  for (const language of ['en', 'tl', 'ceb', 'war']) {
+    const manual = fs.readFileSync(path.join(__dirname, '..', `manual/APP_OPERATION_MANUAL-${language}.md`), 'utf8');
+    assert.match(manual, /`Enter`/);
+  }
+});
+
+test('keeps controls and labels readable across all tabs', () => {
+  const style = fs.readFileSync(path.join(__dirname, '..', 'style.css'), 'utf8');
+  assert.match(style, /FULL-APP USABILITY FLOOR/);
+  assert.match(style, /\.btn-text\s*\{[^}]*min-height: 40px;/);
+  assert.match(style, /\.local-contact-form-actions \.btn-sm\s*\{[^}]*min-height: 40px;/);
+  assert.match(style, /#history-search,[^}]*#local-contact-number\s*\{[^}]*min-height: 40px;/);
+  assert.match(style, /\.dashboard-eyebrow,[^}]*\.dashboard-hero-meta span,[^}]*\.hotlines-call-step > span,[^}]*\.about-card-kicker\s*\{[^}]*font-size: 0\.7rem;/);
+  assert.match(style, /@media \(pointer: coarse\), \(max-width: 760px\) \{\s*\.btn-text \{ min-height: 44px; \}\s*\}/);
+});
+
+test('keeps long recent location chips inside narrow screens', () => {
+  const style = fs.readFileSync(path.join(__dirname, '..', 'style.css'), 'utf8');
+  assert.match(style, /\.recent-chips\s*\{[^}]*max-width: 100%/);
+  assert.match(style, /\.recent-chip\s*\{[^}]*text-overflow: ellipsis/);
+});
+
 test('demo readings never receive future timestamps', () => {
   const previousTZ = process.env.TZ;
   process.env.TZ = 'Asia/Manila';
@@ -595,5 +1322,223 @@ test('demo readings never receive future timestamps', () => {
   } finally {
     if (previousTZ === undefined) delete process.env.TZ;
     else process.env.TZ = previousTZ;
+  }
+});
+
+test('offers a downloadable user manual that follows the app language and theme', () => {
+  const locales = fs.readFileSync(path.join(__dirname, '..', 'locales.js'), 'utf8');
+  const serviceWorker = fs.readFileSync(path.join(__dirname, '..', 'service-worker.js'), 'utf8');
+  const manualDir = path.join(__dirname, '..', 'manual');
+  const manuals = ['en', 'tl', 'ceb', 'war'];
+
+  assert.equal((index.match(/class="btn-secondary manual-download-link"/g) || []).length, 2);
+  assert.match(index, /href="manual\/index\.html#en"/);
+  assert.match(index, /target="_blank" rel="noopener"/);
+  assert.doesNotMatch(index, /class="btn-secondary manual-download-link"[^>]*\sdownload=/);
+  assert.match(script, /updateManualLinks\(\)/);
+  assert.match(script, /manual\/index\.html#\$\{language\}/);
+  assert.match(script, /getManualThemeParams\(\)/);
+  assert.match(script, /getComputedStyle\(document\.documentElement\)/);
+  assert.match(script, /new URLSearchParams\(/);
+  assert.match(script, /this\.applyAccentPalette\(\);\s*this\.updateManualLinks\(\);/);
+  assert.match(script, /themeParams \? `&\$\{themeParams\}` : ''/);
+  assert.match(script, /removeAttribute\('download'\)/);
+  const readerPath = path.join(manualDir, 'index.html');
+  assert.ok(fs.existsSync(readerPath), `${readerPath} exists`);
+  const reader = fs.readFileSync(readerPath, 'utf8');
+  assert.match(reader, /function renderMarkdown\(markdown\)/);
+  assert.match(reader, /id="download"/);
+  assert.match(reader, /name="theme-color"/);
+  assert.match(reader, /function applyThemeParams\(params\)/);
+  assert.match(reader, /function themeSuffix\(\)/);
+  assert.match(reader, /replace\(\/\\\+\/g, ' '\)/);
+  assert.match(reader, /location\.hash\.replace\(\/\^#\/, ''\)/);
+  assert.match(reader, /App_Operation_Manual-\$\{lang\.code\}\.md/);
+  assert.match(serviceWorker, /\.\/manual\/index\.html/);
+  for (const language of manuals) {
+    const manualPath = path.join(manualDir, `APP_OPERATION_MANUAL-${language}.md`);
+    assert.ok(fs.existsSync(manualPath), `${manualPath} exists`);
+    const manual = fs.readFileSync(manualPath, 'utf8');
+    assert.ok((manual.match(/^## /gm) || []).length >= 10);
+    assert.match(serviceWorker, new RegExp(`APP_OPERATION_MANUAL-${language}\\.md`));
+  }
+  assert.match(locales, /'Open User Manual': 'Buksan ang Manwal ng Gumagamit'/);
+  assert.match(locales, /'Open User Manual': 'Abliha ang Manwal sa Gumagamit'/);
+  assert.match(locales, /'Open User Manual': 'Abliha an Manwal han Nagamit'/);
+});
+
+test('stores role-and-number contacts locally with tel links and no SMS sending', () => {
+  const locales = fs.readFileSync(path.join(__dirname, '..', 'locales.js'), 'utf8');
+  const serviceWorker = fs.readFileSync(path.join(__dirname, '..', 'service-worker.js'), 'utf8');
+  const manuals = ['en', 'tl', 'ceb', 'war'];
+
+  assert.match(index, /id="local-contact-form"/);
+  assert.match(index, /id="local-contact-role"/);
+  assert.match(index, /id="local-contact-number"/);
+  assert.match(index, /id="local-contacts-list"[^>]*data-no-translate/);
+  assert.match(index, /id="local-contact-submit"[^>]*data-no-translate/);
+  assert.doesNotMatch(index, /Awaiting school verification/);
+  assert.doesNotMatch(index, /local-contact-sms|local-contact.*testSmsAlert/);
+  assert.match(script, /LOCAL_CONTACTS_STORAGE_KEY = 'sh_local_contacts'/);
+  assert.match(script, /LOCAL_CONTACTS_MAX_ITEMS = 50/);
+  assert.match(script, /getLocalContactTelHref\(/);
+  assert.match(script, /localStorage\.setItem\(LOCAL_CONTACTS_STORAGE_KEY/);
+  assert.match(script, /data-edit-contact/);
+  assert.match(script, /data-delete-contact/);
+  assert.match(script, /call\.href = tel/);
+  assert.match(script, /node\.closest\?\.\('\[data-no-translate\]'\)/);
+  assert.match(serviceWorker, /schoolheat-v151/);
+  assert.match(serviceWorker, /fetch\(url, \{ cache: 'reload' \}\)/);
+  assert.match(serviceWorker, /if \(!response\.ok\) throw new Error/);
+  assert.doesNotMatch(serviceWorker, /cache\.addAll\(/);
+
+  for (const language of manuals) {
+    const manual = fs.readFileSync(path.join(__dirname, '..', `manual/APP_OPERATION_MANUAL-${language}.md`), 'utf8');
+    assert.doesNotMatch(manual, /Awaiting school verification/);
+    assert.match(manual, /Call|Tumawag|Tawag/);
+  }
+  assert.match(locales, /'Role': 'Tungkulin'/);
+  assert.match(locales, /'Role': 'Papel'/);
+  assert.match(locales, /'Add contact': 'Magdagdag ng kontakt'/);
+  assert.match(locales, /'Add contact': 'Pagdugang og kontak'/);
+  assert.match(locales, /'Add contact': 'Magdugang hin kontak'/);
+
+  const i18nContext = { window: {} };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'locales.js'), 'utf8'), i18nContext);
+  const dictionaries = i18nContext.window.SCHOOLHEAT_I18N.translations;
+  const contactKeys = [
+    'LOCAL SCHOOL CONTACTS', 'Saved local contacts', 'Save a role and number on this device for quick dialing.',
+    'Role', 'Phone number', 'e.g., School clinic', '09XX XXX XXXX', 'Add contact', 'Save changes',
+    'Cancel edit', 'No contacts saved', 'Add a role and number to make calls quickly.',
+    'Saved on this device only. SchoolHeat does not verify these contacts or send them alerts.',
+    'Call', 'Edit', 'Delete', 'Enter a role and a valid phone number.',
+    'Local contacts could not be saved on this device.', 'This device can store up to 50 local contacts.',
+    'Local contact added.', 'Local contact updated.', 'Local contact removed.'
+  ];
+  for (const language of ['tl', 'ceb', 'war']) {
+    for (const key of contactKeys) {
+      assert.ok(dictionaries[language][key], `${language} is missing ${key}`);
+    }
+  }
+
+  const previousLocalStorage = context.localStorage;
+  const store = new Map();
+  context.localStorage = {
+    getItem: key => (store.has(key) ? store.get(key) : null),
+    setItem: (key, value) => store.set(key, String(value)),
+    removeItem: key => store.delete(key)
+  };
+  try {
+    const contactApp = Object.create(context.SchoolHeatAppForTest.prototype);
+    contactApp.toast = () => {};
+    contactApp.renderLocalContacts = () => {};
+
+    assert.equal(contactApp.getLocalContactTelHref('0919 123 4567'), 'tel:09191234567');
+    assert.equal(contactApp.getLocalContactTelHref('+63 919 123 4567'), 'tel:+639191234567');
+    assert.equal(contactApp.getLocalContactTelHref('javascript:alert(1)'), '');
+    assert.equal(contactApp.getLocalContactTelHref('123'), '');
+
+    const saved = contactApp.saveLocalContacts([
+      { id: 'lc_1', role: 'School clinic', number: '0919 123 4567' },
+      { id: 'lc_2', role: '', number: '0919 000 0000' }
+    ]);
+    assert.equal(saved.length, 1);
+    assert.equal(saved[0].role, 'School clinic');
+    assert.equal(JSON.stringify(contactApp.readLocalContacts()), JSON.stringify(saved));
+    assert.equal(store.get('sh_local_contacts'), JSON.stringify(saved));
+  } finally {
+    if (previousLocalStorage === undefined) delete context.localStorage;
+    else context.localStorage = previousLocalStorage;
+  }
+});
+
+test('lets users choose any text size and carries it into the manual', () => {
+  const style = fs.readFileSync(path.join(__dirname, '..', 'style.css'), 'utf8');
+  const serviceWorker = fs.readFileSync(path.join(__dirname, '..', 'service-worker.js'), 'utf8');
+  const reader = fs.readFileSync(path.join(__dirname, '..', 'manual', 'index.html'), 'utf8');
+
+  assert.match(index, /id="setting-text-size-label"[^>]*>Text size</);
+  assert.match(index, /id="setting-text-size-hint"[^>]*>Drag the slider or enter 50–250% for the text size you want\.</);
+  assert.match(index, /id="setting-text-size-output"[^>]*>100%</);
+  assert.match(index, /id="setting-text-size-range"[^>]*type="range"[^>]*min="50"[^>]*max="250"[^>]*step="1"[^>]*value="100"/);
+  assert.match(index, /id="setting-text-size-value"[^>]*type="number"[^>]*min="50"[^>]*max="250"[^>]*step="1"[^>]*value="100"/);
+  assert.match(index, /aria-label="Text size percent"/);
+  assert.match(script, /TEXT_SIZE_MIN_PERCENT = 50/);
+  assert.match(script, /TEXT_SIZE_MAX_PERCENT = 250/);
+  assert.match(script, /TEXT_SIZE_PRESETS = \{ normal: 100, large: 115, xlarge: 130, xxlarge: 145 \}/);
+  assert.match(script, /function normalizeTextSize\(value\)/);
+  assert.doesNotMatch(script, /TEXT_SIZE_SCALES/);
+  assert.match(script, /textSize: 100/);
+  assert.match(script, /textSizeRange\.addEventListener\('input'/);
+  assert.match(script, /textSizeNumber\.addEventListener\('change'/);
+  assert.match(script, /document\.documentElement\.dataset\.textSize = String\(percent\)/);
+  assert.match(script, /setProperty\('--text-size-scale', String\(percent \/ 100\)\)/);
+  assert.match(script, /fs: String\(normalizeTextSize\(this\.settings\.textSize\) \/ 100\)/);
+  assert.match(style, /--text-size-scale: 1/);
+  assert.match(style, /html \{[\s\S]*?font-size: calc\(16px \* var\(--text-size-scale\)\)/);
+  assert.match(style, /\.text-size-control/);
+  assert.doesNotMatch(style, /html\[data-text-size=/);
+  assert.match(reader, /--text-scale: 1/);
+  assert.match(reader, /font-size: calc\(16px \* var\(--text-scale, 1\)\)/);
+  assert.match(reader, /font-size: 0\.875rem/);
+  assert.match(reader, /Number\.parseFloat\(params\.fs\)/);
+  assert.match(reader, /scale >= 0\.5 && scale <= 2\.5/);
+  assert.match(reader, /setProperty\('--text-scale', String\(scale\)\)/);
+  assert.doesNotMatch(reader, /font-size:\s*\d+px/);
+  assert.match(serviceWorker, /schoolheat-v151/);
+  assert.match(serviceWorker, /fetch\(url, \{ cache: 'reload' \}\)/);
+  assert.match(serviceWorker, /if \(!response\.ok\) throw new Error/);
+  assert.doesNotMatch(serviceWorker, /cache\.addAll\(/);
+
+  const i18nContext = { window: {} };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'locales.js'), 'utf8'), i18nContext);
+  const dictionaries = i18nContext.window.SCHOOLHEAT_I18N.translations;
+  const textSizeKeys = [
+    'Text size', 'Text size percent',
+    'Drag the slider or enter 50–250% for the text size you want.'
+  ];
+  for (const language of ['tl', 'ceb', 'war']) {
+    for (const key of textSizeKeys) {
+      assert.ok(dictionaries[language][key], `${language} is missing ${key}`);
+    }
+  }
+  for (const language of ['en', 'tl', 'ceb', 'war']) {
+    const manual = fs.readFileSync(path.join(__dirname, '..', `manual/APP_OPERATION_MANUAL-${language}.md`), 'utf8');
+    assert.match(manual, /Text size|Laki ng teksto|Gidak-on sa teksto|Gidak-on han teksto/);
+    assert.match(manual, /50%[\s\S]{0,30}250%/);
+  }
+
+  const normalizeTextSize = context.SchoolHeatNormalizeTextSizeForTest;
+  assert.equal(normalizeTextSize('normal'), 100);
+  assert.equal(normalizeTextSize('137'), 137);
+  assert.equal(normalizeTextSize(49), 50);
+  assert.equal(normalizeTextSize(251), 250);
+  assert.equal(normalizeTextSize('abc'), 100);
+
+  const previousDocument = context.document;
+  const appliedProperties = {};
+  context.document = {
+    documentElement: {
+      dataset: {},
+      style: { setProperty: (key, value) => { appliedProperties[key] = value; } }
+    }
+  };
+  try {
+    const sizeApp = Object.create(context.SchoolHeatAppForTest.prototype);
+    sizeApp.settings = { textSize: 137 };
+    sizeApp.updateManualLinks = () => {};
+    sizeApp.applyTextSize();
+    assert.equal(sizeApp.settings.textSize, 137);
+    assert.equal(context.document.documentElement.dataset.textSize, '137');
+    assert.equal(appliedProperties['--text-size-scale'], '1.37');
+
+    sizeApp.settings = { textSize: 'unknown' };
+    sizeApp.applyTextSize();
+    assert.equal(sizeApp.settings.textSize, 100);
+    assert.equal(context.document.documentElement.dataset.textSize, '100');
+    assert.equal(appliedProperties['--text-size-scale'], '1');
+  } finally {
+    if (previousDocument === undefined) delete context.document;
+    else context.document = previousDocument;
   }
 });
