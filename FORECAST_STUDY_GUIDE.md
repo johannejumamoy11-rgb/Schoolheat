@@ -2,6 +2,8 @@
 
 This guide explains the **30-minute heat-index forecast** used by the SchoolHeat app.
 
+If you want a simpler explanation first, read [`FORECAST_BEGINNER_GUIDE.md`](FORECAST_BEGINNER_GUIDE.md).
+
 The running app calculates its forecast in **`script.js`**. The Python workflow in `scripts/generate_forecast.py` is separate and is used for the CSV/research workflow, not for the live prediction shown in the Forecast tab.
 
 ---
