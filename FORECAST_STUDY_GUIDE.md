@@ -21,7 +21,7 @@ fitForecastModel()         ← Random Forest / XGBoost-style / LightGBM-style
         ↓
 predictForecastValue()     ← change → final °C value
         ↓
-evaluateForecastModels()   ← walk-forward MAE, RMSE, MAPE, R²
+evaluateForecastModels()   ← walk-forward RMSE and MAPE
         ↓
 getBestForecastModel()     ← lowest holdout RMSE
         ↓
@@ -234,15 +234,12 @@ This is walk-forward validation:
 - at least 12 training examples
 - at least 10 holdouts before declaring a best model
 
-Metrics:
+For this study, remember only these two metrics:
 
 | Metric | Meaning |
 |---|---|
-| MAE | Average absolute error |
-| RMSE | Penalizes large errors more; primary metric |
+| RMSE | Penalizes large errors more; primary selection metric |
 | MAPE | Percentage error; skips zero actuals |
-| R² | How much variation is explained |
-| Hinga/Hinto under-predictions | Dangerous misses below 33°C |
 
 ---
 
@@ -327,9 +324,9 @@ target: (future - current) / 10
 
 The models work with small numbers, then the app multiplies by 10 to return to °C.
 
-### Why RMSE?
+### Why RMSE and MAPE?
 
-RMSE punishes large mistakes more strongly. For heat safety, a large under-prediction is worse than a small over-prediction.
+RMSE punishes large mistakes more strongly. MAPE shows error as a percentage. These are the two metrics to remember for this study.
 
 ### Why holdouts?
 
@@ -402,6 +399,6 @@ after changing code.
 
 The most important idea is:
 
-> The app learns from saved non-demo readings, predicts the heat-index change 30 minutes ahead with three tree-based models, validates them on later unseen readings, and shows the model with the lowest holdout RMSE.
+> The app learns from saved non-demo readings, predicts the heat-index change 30 minutes ahead with three tree-based models, validates them on later unseen readings using RMSE and MAPE, and selects the model with the lowest holdout RMSE.
 
 Start with `getForecastFeatures()`, then `getForecastExamples()`, then `evaluateForecastModels()`. Those three methods explain most of the design.
