@@ -2961,11 +2961,6 @@ class SchoolHeatApp {
         });
         this.wifiSyncSetupDone = true;
       }
-      if (!this.wifiSyncInitialSampleDone) {
-        await request('/bridge/sample', { method: 'POST', body: '{}' });
-        this.wifiSyncInitialSampleDone = true;
-      }
-
       const deviceId = String(sensor.deviceId || 'unknown');
       const cursorKey = `sh_esp32_last_sequence_${deviceId}`;
       let lastSequence = Number(localStorage.getItem(cursorKey)) || 0;
@@ -3016,10 +3011,14 @@ class SchoolHeatApp {
       if (sensor.droppedReadingsSinceBoot) warnings.push(`${sensor.droppedReadingsSinceBoot} oldest reading(s) were rotated out of ESP32 storage`);
       if (sensor.storageFull) warnings.push('ESP32 flash storage could not save a new reading');
       if (sensor.sensorErrors) warnings.push(`${sensor.sensorErrors} DHT22 read error(s) since reboot`);
+      const sampleIntervalSeconds = Number(sensor.sampleIntervalSeconds);
+      const cadenceNote = Number.isFinite(sampleIntervalSeconds) && sampleIntervalSeconds > 0
+        ? ` Sensor samples every ${Math.round(sampleIntervalSeconds / 60)} min; sync checks every 20 sec.`
+        : '';
       const cursorNote = cursorRecovered
         ? ' The saved sync position was ahead of the ESP32 log, so available readings were checked again.'
         : '';
-      const summary = `${imported.length ? `${imported.length} new reading(s) synced` : 'No new readings'} · ${sensor.pendingReadings} stored on ESP32.${cursorNote}`;
+      const summary = `${imported.length ? `${imported.length} new reading(s) synced` : 'No new readings'} · ${sensor.pendingReadings} stored on ESP32.${cadenceNote}${cursorNote}`;
       this.setWifiSyncStatus(warnings.length ? `${summary} ${warnings.join('; ')}.` : `ESP32 connected · ${summary}`);
     } catch (error) {
       console.error('ESP32 Wi-Fi sync failed:', error);

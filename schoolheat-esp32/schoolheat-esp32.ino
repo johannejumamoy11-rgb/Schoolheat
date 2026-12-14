@@ -580,7 +580,18 @@ void handleSample() {
     sendJson(503, "{\"error\":\"ESP32 flash storage is unavailable.\"}");
     return;
   }
-  lastSampleAt = millis();
+  const uint32_t now = millis();
+  const uint32_t elapsed = now - lastSampleAt;
+  if (elapsed < SAMPLE_INTERVAL_MS) {
+    DynamicJsonDocument response(192);
+    response["sampleDeferred"] = true;
+    response["nextSampleInSeconds"] = (SAMPLE_INTERVAL_MS - elapsed + 999) / 1000;
+    String body;
+    serializeJson(response, body);
+    sendJson(200, body);
+    return;
+  }
+  lastSampleAt = now;
   if (!recordSensorSample()) {
     sendJson(503, "{\"error\":\"DHT22 sample could not be saved. Check the sensor, location, and ESP32 storage.\"}");
     return;
