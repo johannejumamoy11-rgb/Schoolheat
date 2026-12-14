@@ -221,8 +221,11 @@ Arduino IDE to check whether the sketch itself compiles.
    saved.
 3. Keep the PowerShell window open. In the GitHub Pages app, go to **Monitor**,
    select the sensor location, and click **Auto-Read ESP32**. The first sync
-   sets the ESP32 clock and requests an immediate sample; after that, the ESP32
-   continues sampling every five minutes.
+   sets the ESP32 clock and location, then requests a sample only if the
+   five-minute sampling interval is due. Auto-Read checks for saved readings
+   every 20 seconds; the ESP32 samples every five minutes. If this browser's
+   saved sync position is ahead of the device log, Auto-Read checks the
+   available log again without deleting readings.
 4. The bridge runs only on localhost and only accepts this project's GitHub
    Pages origin. Each browser stores its own sync position and readings. The
    ESP32 keeps a rolling log and rotates out its oldest records when full.

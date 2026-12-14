@@ -401,6 +401,7 @@ void handleStatus() {
   doc["storageReady"] = storageReady;
   doc["storageFull"] = storageFull;
   doc["pendingReadings"] = pending;
+  doc["latestSavedSequence"] = nextSequence - 1;
   doc["droppedReadingsSinceBoot"] = droppedReadings;
   doc["sensorErrors"] = sensorErrors;
   String body;

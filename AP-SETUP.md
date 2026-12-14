@@ -84,8 +84,11 @@ can be recovered.
 
 4. Keep that PowerShell window open. In the GitHub Pages app, go to **Monitor**,
    select the sensor location, and click **Auto-Read ESP32**. The first sync
-   sets the clock and requests an immediate sample; after that, the ESP32
-   samples every five minutes.
+   sets the clock and location, then requests a sample only if the five-minute
+   sampling interval is due. Auto-Read checks for saved readings every 20
+   seconds; the ESP32 samples every five minutes. If this browser's saved sync
+   position is ahead of the device log, Auto-Read checks the available log
+   again without deleting readings.
 5. Readings are saved in that browser's local storage. Each teammate's device
    needs its own copy of the app data; readings are not automatically shared.
 

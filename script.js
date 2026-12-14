@@ -2968,7 +2968,24 @@ class SchoolHeatApp {
 
       const deviceId = String(sensor.deviceId || 'unknown');
       const cursorKey = `sh_esp32_last_sequence_${deviceId}`;
-      const lastSequence = Number(localStorage.getItem(cursorKey)) || 0;
+      let lastSequence = Number(localStorage.getItem(cursorKey)) || 0;
+      const reportedLatestSequence = Number(sensor.latestSavedSequence);
+      const pendingReadings = Number(sensor.pendingReadings);
+      const droppedReadings = Number(sensor.droppedReadingsSinceBoot);
+      const knownDeviceSequences = [];
+      if (Number.isSafeInteger(reportedLatestSequence) && reportedLatestSequence >= 0) {
+        knownDeviceSequences.push(reportedLatestSequence);
+      }
+      if (Number.isSafeInteger(pendingReadings) && pendingReadings >= 0) {
+        const droppedCount = Number.isSafeInteger(droppedReadings) && droppedReadings > 0
+          ? droppedReadings
+          : 0;
+        const storedSequence = pendingReadings + droppedCount;
+        if (Number.isSafeInteger(storedSequence)) knownDeviceSequences.push(storedSequence);
+      }
+      const deviceSequence = knownDeviceSequences.length ? Math.max(...knownDeviceSequences) : null;
+      const cursorRecovered = deviceSequence !== null && lastSequence > deviceSequence;
+      if (cursorRecovered) lastSequence = 0;
       const batch = await request(`/bridge/readings?after=${encodeURIComponent(lastSequence)}`);
       const validRows = [];
       let missingTime = Number(batch.untimestampedReadings) || 0;
@@ -2999,7 +3016,10 @@ class SchoolHeatApp {
       if (sensor.droppedReadingsSinceBoot) warnings.push(`${sensor.droppedReadingsSinceBoot} oldest reading(s) were rotated out of ESP32 storage`);
       if (sensor.storageFull) warnings.push('ESP32 flash storage could not save a new reading');
       if (sensor.sensorErrors) warnings.push(`${sensor.sensorErrors} DHT22 read error(s) since reboot`);
-      const summary = `${imported.length ? `${imported.length} new reading(s) synced` : 'No new readings'} · ${sensor.pendingReadings} stored on ESP32.`;
+      const cursorNote = cursorRecovered
+        ? ' The saved sync position was ahead of the ESP32 log, so available readings were checked again.'
+        : '';
+      const summary = `${imported.length ? `${imported.length} new reading(s) synced` : 'No new readings'} · ${sensor.pendingReadings} stored on ESP32.${cursorNote}`;
       this.setWifiSyncStatus(warnings.length ? `${summary} ${warnings.join('; ')}.` : `ESP32 connected · ${summary}`);
     } catch (error) {
       console.error('ESP32 Wi-Fi sync failed:', error);
