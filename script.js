@@ -2984,7 +2984,13 @@ class SchoolHeatApp {
         if (Number.isSafeInteger(storedSequence)) knownDeviceSequences.push(storedSequence);
       }
       const deviceSequence = knownDeviceSequences.length ? Math.max(...knownDeviceSequences) : null;
-      const cursorRecovered = deviceSequence !== null && lastSequence > deviceSequence;
+      const hasLocalDeviceReadings = this.readings.some(reading =>
+        reading.source === 'esp32' &&
+        typeof reading.id === 'string' &&
+        reading.id.startsWith(`esp32-${deviceId}-`)
+      );
+      const cursorRecovered = deviceSequence !== null &&
+        (lastSequence > deviceSequence || (lastSequence > 0 && !hasLocalDeviceReadings));
       if (cursorRecovered) lastSequence = 0;
       const validRows = [];
       let missingTime = 0;
@@ -3050,7 +3056,7 @@ class SchoolHeatApp {
         ? ` Sensor samples every ${Math.round(sampleIntervalSeconds / 60)} min; sync checks every 20 sec.`
         : '';
       const cursorNote = cursorRecovered
-        ? ' The saved sync position was ahead of the ESP32 log, so available readings were checked again.'
+        ? ' The saved sync position did not match local ESP32 history, so available readings were checked again.'
         : '';
       const summary = `${imported.length ? `${imported.length} new reading(s) synced` : 'No new readings'} · ${sensor.pendingReadings} stored on ESP32.${cadenceNote}${cursorNote}`;
       this.setWifiSyncStatus(warnings.length ? `${summary} ${warnings.join('; ')}.` : `ESP32 connected · ${summary}`);
