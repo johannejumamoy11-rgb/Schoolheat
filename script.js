@@ -428,6 +428,8 @@ const AUTO_READ_INTERVAL_MS = 300000;
 const STALE_READING_AFTER_MS = 15 * 60 * 1000;
 const ESP32_GAP_THRESHOLD_MS = AUTO_READ_INTERVAL_MS * 1.5;
 const ESP32_BRIDGE_BASE = 'http://localhost:8765';
+const ESP32_READINGS_PAGE_SIZE = 10;
+const ESP32_MAX_READINGS_PAGES = 200;
 const SMS_QUEUE_STORAGE_KEY = 'sh_pending_sms';
 const SMS_QUEUE_MAX_ITEMS = 20;
 const SMS_RETRY_DELAY_MS = 5 * 60 * 1000;
@@ -2950,6 +2952,10 @@ class SchoolHeatApp {
       const sensor = await request('/bridge/status');
       this.recordDeviceStatus(sensor, 'Wi-Fi');
       if (!sensor.storageReady) throw new Error('ESP32 flash storage is unavailable; readings are not being stored.');
+      const reportedLatestSequence = Number(sensor.latestSavedSequence);
+      if (!Number.isSafeInteger(reportedLatestSequence) || reportedLatestSequence < 0) {
+        throw new Error('Update the ESP32 firmware to enable paged reading sync. Existing readings have not been erased.');
+      }
       await request('/bridge/location', {
         method: 'POST',
         body: JSON.stringify({ location })
@@ -2964,7 +2970,6 @@ class SchoolHeatApp {
       const deviceId = String(sensor.deviceId || 'unknown');
       const cursorKey = `sh_esp32_last_sequence_${deviceId}`;
       let lastSequence = Number(localStorage.getItem(cursorKey)) || 0;
-      const reportedLatestSequence = Number(sensor.latestSavedSequence);
       const pendingReadings = Number(sensor.pendingReadings);
       const droppedReadings = Number(sensor.droppedReadingsSinceBoot);
       const knownDeviceSequences = [];
@@ -2981,27 +2986,56 @@ class SchoolHeatApp {
       const deviceSequence = knownDeviceSequences.length ? Math.max(...knownDeviceSequences) : null;
       const cursorRecovered = deviceSequence !== null && lastSequence > deviceSequence;
       if (cursorRecovered) lastSequence = 0;
-      const batch = await request(`/bridge/readings?after=${encodeURIComponent(lastSequence)}`);
       const validRows = [];
-      let missingTime = Number(batch.untimestampedReadings) || 0;
-      (Array.isArray(batch.readings) ? batch.readings : []).forEach(row => {
-        const sequence = Number(row.sequence);
-        const temperature = Number(row.temperature);
-        const humidity = Number(row.humidity);
-        if (!Number.isSafeInteger(sequence) || sequence < 1 ||
-            !Number.isFinite(temperature) || temperature < 0 || temperature > 60 ||
-            !Number.isFinite(humidity) || humidity < 0 || humidity > 100) return;
-        if (typeof row.timestamp !== 'string' || !Number.isFinite(Date.parse(row.timestamp))) {
-          missingTime++;
-          return;
+      let missingTime = 0;
+      let pageCursor = lastSequence;
+      let syncedThrough = lastSequence;
+      let pageCount = 0;
+      while (true) {
+        if (pageCount >= ESP32_MAX_READINGS_PAGES) {
+          throw new Error('ESP32 reading sync stopped after too many pages; check the device log before retrying.');
         }
-        validRows.push({ ...row, sequence, temperature, humidity });
-      });
+        const batch = await request(
+          `/bridge/readings?after=${encodeURIComponent(pageCursor)}&limit=${ESP32_READINGS_PAGE_SIZE}`
+        );
+        pageCount++;
+        const batchCursor = Number(batch.cursor);
+        const latestSequence = Number(batch.latestSequence);
+        if (!Number.isSafeInteger(batchCursor) || batchCursor < pageCursor ||
+            !Number.isSafeInteger(latestSequence) || latestSequence < batchCursor ||
+            typeof batch.hasMore !== 'boolean') {
+          throw new Error('ESP32 returned invalid paged reading metadata. Update the ESP32 firmware and retry.');
+        }
+        if (batch.hasMore && batchCursor <= pageCursor) {
+          throw new Error('ESP32 reading sync stopped because its page cursor did not advance.');
+        }
+        if (!batch.hasMore && batchCursor !== latestSequence) {
+          throw new Error('ESP32 ended reading sync before the latest stored record. Retry the sync.');
+        }
+
+        missingTime += Number(batch.untimestampedReadings) || 0;
+        (Array.isArray(batch.readings) ? batch.readings : []).forEach(row => {
+          const sequence = Number(row.sequence);
+          const temperature = Number(row.temperature);
+          const humidity = Number(row.humidity);
+          if (!Number.isSafeInteger(sequence) || sequence < 1 ||
+              sequence > batchCursor ||
+              !Number.isFinite(temperature) || temperature < 0 || temperature > 60 ||
+              !Number.isFinite(humidity) || humidity < 0 || humidity > 100) return;
+          if (typeof row.timestamp !== 'string' || !Number.isFinite(Date.parse(row.timestamp))) {
+            missingTime++;
+            return;
+          }
+          validRows.push({ ...row, sequence, temperature, humidity });
+        });
+        syncedThrough = batchCursor;
+        if (!batch.hasMore) break;
+        pageCursor = batchCursor;
+      }
       validRows.sort((a, b) => a.sequence - b.sequence);
 
       const imported = this.importEsp32Readings(deviceId, validRows, location);
 
-      const syncedThrough = Number(batch.cursor);
       if (Number.isSafeInteger(syncedThrough) && syncedThrough >= lastSequence) {
         localStorage.setItem(cursorKey, String(syncedThrough));
       }

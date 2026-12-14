@@ -31,7 +31,7 @@ firebase.messaging().onBackgroundMessage(payload => {
   console.warn('SchoolHeat push notifications require internet access:', error);
 }
 
-const CACHE_NAME = 'schoolheat-v153';
+const CACHE_NAME = 'schoolheat-v154';
 const ASSETS = [
   './',
   './index.html',

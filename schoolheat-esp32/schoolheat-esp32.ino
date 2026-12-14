@@ -22,6 +22,7 @@ const char *APP_ORIGIN = "https://johannejumamoy11-rgb.github.io";
 constexpr uint8_t DHT_PIN = 4;
 constexpr uint8_t DHT_TYPE = DHT22;
 constexpr uint32_t SAMPLE_INTERVAL_MS = 5UL * 60UL * 1000UL;
+constexpr size_t READINGS_PAGE_SIZE = 10;
 constexpr size_t MAX_LOG_BYTES = 192UL * 1024UL;
 constexpr size_t ROTATE_HEADROOM_BYTES = 16UL * 1024UL;
 constexpr char LOG_PATH[] = "/readings.jsonl";
@@ -415,15 +416,20 @@ void handleReadings() {
     return;
   }
 
-  DynamicJsonDocument response(24576);
+  DynamicJsonDocument response(4096);
   response["deviceId"] = deviceId;
   JsonArray records = response.createNestedArray("readings");
   uint32_t untimestamped = 0;
   const uint64_t afterSequence = strtoull(server.arg("after").c_str(), nullptr, 10);
+  const uint32_t requestedPageSize = server.arg("limit").toInt();
+  const size_t pageSize = requestedPageSize > 0 && requestedPageSize < READINGS_PAGE_SIZE
+      ? requestedPageSize
+      : READINGS_PAGE_SIZE;
   uint64_t cursor = afterSequence;
+  const uint64_t latestSequence = nextSequence - 1;
   File file = LittleFS.open(LOG_PATH, FILE_READ);
   if (file) {
-    while (file.available() && records.size() < 100) {
+    while (file.available() && records.size() < pageSize) {
       String line = file.readStringUntil('\n');
       DynamicJsonDocument record(768);
       if (deserializeJson(record, line) != DeserializationError::Ok) {
@@ -451,6 +457,8 @@ void handleReadings() {
   }
   response["untimestampedReadings"] = untimestamped;
   response["cursor"] = cursor;
+  response["latestSequence"] = latestSequence;
+  response["hasMore"] = cursor < latestSequence;
   String body;
   serializeJson(response, body);
   sendJson(200, body);

@@ -226,6 +226,9 @@ Arduino IDE to check whether the sketch itself compiles.
    every five minutes. If this browser's saved sync position is ahead of the
    device log, Auto-Read checks the available log again without deleting
    readings.
+   The ESP32 must have the current sketch for paged history sync (10 readings
+   per request). Keep the existing partition scheme and do not erase flash
+   when uploading it.
 4. The bridge runs only on localhost and only accepts this project's GitHub
    Pages origin. Each browser stores its own sync position and readings. The
    ESP32 keeps a rolling log and rotates out its oldest records when full.

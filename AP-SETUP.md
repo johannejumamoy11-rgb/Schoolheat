@@ -88,6 +88,9 @@ can be recovered.
    checks for saved readings every 20 seconds; the ESP32 samples every five
    minutes. If this browser's saved sync position is ahead of the device log,
    Auto-Read checks the available log again without deleting readings.
+   Paged history sync requires the current ESP32 sketch (10 readings per
+   request). Keep the existing partition scheme and do not erase flash when
+   uploading it.
 5. Readings are saved in that browser's local storage. Each teammate's device
    needs its own copy of the app data; readings are not automatically shared.
 

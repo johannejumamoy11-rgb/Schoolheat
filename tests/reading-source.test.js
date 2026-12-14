@@ -1144,7 +1144,7 @@ test('stores role-and-number contacts locally with tel links and no SMS sending'
   assert.match(script, /data-delete-contact/);
   assert.match(script, /call\.href = tel/);
   assert.match(script, /node\.closest\?\.\('\[data-no-translate\]'\)/);
-  assert.match(serviceWorker, /schoolheat-v153/);
+  assert.match(serviceWorker, /schoolheat-v154/);
   assert.match(serviceWorker, /fetch\(url, \{ cache: 'reload' \}\)/);
   assert.match(serviceWorker, /if \(!response\.ok\) throw new Error/);
   assert.doesNotMatch(serviceWorker, /cache\.addAll\(/);
@@ -1242,7 +1242,7 @@ test('lets users choose any text size and carries it into the manual', () => {
   assert.match(reader, /scale >= 0\.5 && scale <= 2\.5/);
   assert.match(reader, /setProperty\('--text-scale', String\(scale\)\)/);
   assert.doesNotMatch(reader, /font-size:\s*\d+px/);
-  assert.match(serviceWorker, /schoolheat-v153/);
+  assert.match(serviceWorker, /schoolheat-v154/);
   assert.match(serviceWorker, /fetch\(url, \{ cache: 'reload' \}\)/);
   assert.match(serviceWorker, /if \(!response\.ok\) throw new Error/);
   assert.doesNotMatch(serviceWorker, /cache\.addAll\(/);
@@ -1301,6 +1301,14 @@ test('lets users choose any text size and carries it into the manual', () => {
 });
 
 test('recovers available ESP32 readings when the saved sync cursor is ahead of the device', async () => {
+  const firmware = fs.readFileSync(
+    path.join(__dirname, '..', 'schoolheat-esp32', 'schoolheat-esp32.ino'),
+    'utf8'
+  );
+  assert.match(firmware, /READINGS_PAGE_SIZE = 10/);
+  assert.match(firmware, /response\["latestSequence"\] = latestSequence/);
+  assert.match(firmware, /response\["hasMore"\] = cursor < latestSequence/);
+
   const previousDocument = context.document;
   const previousFetch = context.fetch;
   const previousWindow = context.window;
@@ -1339,17 +1347,27 @@ test('recovers available ESP32 readings when the saved sync cursor is ahead of t
           return { ok: true, json: async () => ({ locationSaved: true }) };
         }
         if (requestUrl.pathname === '/bridge/readings') {
+          const firstPage = requestUrl.searchParams.get('after') === '0';
           return {
             ok: true,
             json: async () => ({
-              readings: [{
-                sequence: 79,
-                temperature: 29.5,
-                humidity: 67.8,
-                timestamp: '2026-12-14T16:05:42Z'
-              }],
-              cursor: 79,
-              untimestampedReadings: 0
+              readings: [firstPage
+                ? {
+                    sequence: 10,
+                    temperature: 30,
+                    humidity: 65,
+                    timestamp: '2026-12-14T15:00:00Z'
+                  }
+                : {
+                    sequence: 79,
+                    temperature: 29.5,
+                    humidity: 67.8,
+                    timestamp: '2026-12-14T16:05:42Z'
+                  }],
+              cursor: firstPage ? 10 : 79,
+              latestSequence: 79,
+              hasMore: firstPage,
+              untimestampedReadings: firstPage ? 1 : 0
             })
           };
         }
@@ -1367,15 +1385,24 @@ test('recovers available ESP32 readings when the saved sync cursor is ahead of t
       };
 
       await syncApp.syncLocalWifiReadings(false);
-      assert.deepEqual(requests, [
-        '/bridge/status',
-        '/bridge/location',
-        '/bridge/readings?after=0'
-      ]);
-      assert.equal(importedRows.length, 1);
-      assert.equal(importedRows[0].sequence, 79);
-      assert.equal(entries.get('sh_esp32_last_sequence_test-device'), '79');
-      assert.match(elements['wifi-sync-status'].textContent, /saved sync position was ahead/);
+      if (includeLatestSequence) {
+        assert.deepEqual(requests, [
+          '/bridge/status',
+          '/bridge/location',
+          '/bridge/readings?after=0&limit=10',
+          '/bridge/readings?after=10&limit=10'
+        ]);
+        assert.equal(importedRows.length, 2);
+        assert.equal(importedRows[0].sequence, 10);
+        assert.equal(importedRows[1].sequence, 79);
+        assert.equal(entries.get('sh_esp32_last_sequence_test-device'), '79');
+        assert.match(elements['wifi-sync-status'].textContent, /saved sync position was ahead/);
+      } else {
+        assert.deepEqual(requests, ['/bridge/status']);
+        assert.equal(importedRows.length, 0);
+        assert.equal(entries.get('sh_esp32_last_sequence_test-device'), '413');
+        assert.match(elements['wifi-sync-status'].textContent, /Update the ESP32 firmware/);
+      }
       assert.equal(requests.includes('/bridge/sample'), false);
     }
   } finally {
