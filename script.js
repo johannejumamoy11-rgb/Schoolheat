@@ -2984,13 +2984,19 @@ class SchoolHeatApp {
         if (Number.isSafeInteger(storedSequence)) knownDeviceSequences.push(storedSequence);
       }
       const deviceSequence = knownDeviceSequences.length ? Math.max(...knownDeviceSequences) : null;
-      const hasLocalDeviceReadings = this.readings.some(reading =>
-        reading.source === 'esp32' &&
-        typeof reading.id === 'string' &&
-        reading.id.startsWith(`esp32-${deviceId}-`)
-      );
+      const deviceReadingPrefix = `esp32-${deviceId}-`;
+      const highestLocalDeviceSequence = this.readings.reduce((highest, reading) => {
+        if (reading.source !== 'esp32' ||
+            typeof reading.id !== 'string' ||
+            !reading.id.startsWith(deviceReadingPrefix)) return highest;
+        const sequence = Number(reading.id.slice(deviceReadingPrefix.length));
+        return Number.isSafeInteger(sequence) && sequence > 0
+          ? Math.max(highest, sequence)
+          : highest;
+      }, 0);
       const cursorRecovered = deviceSequence !== null &&
-        (lastSequence > deviceSequence || (lastSequence > 0 && !hasLocalDeviceReadings));
+        (lastSequence > deviceSequence ||
+          (lastSequence > 0 && lastSequence > highestLocalDeviceSequence));
       if (cursorRecovered) lastSequence = 0;
       const validRows = [];
       let missingTime = 0;

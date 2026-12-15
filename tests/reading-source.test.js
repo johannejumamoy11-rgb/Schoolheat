@@ -1144,7 +1144,7 @@ test('stores role-and-number contacts locally with tel links and no SMS sending'
   assert.match(script, /data-delete-contact/);
   assert.match(script, /call\.href = tel/);
   assert.match(script, /node\.closest\?\.\('\[data-no-translate\]'\)/);
-  assert.match(serviceWorker, /schoolheat-v154/);
+  assert.match(serviceWorker, /schoolheat-v155/);
   assert.match(serviceWorker, /fetch\(url, \{ cache: 'reload' \}\)/);
   assert.match(serviceWorker, /if \(!response\.ok\) throw new Error/);
   assert.doesNotMatch(serviceWorker, /cache\.addAll\(/);
@@ -1242,7 +1242,7 @@ test('lets users choose any text size and carries it into the manual', () => {
   assert.match(reader, /scale >= 0\.5 && scale <= 2\.5/);
   assert.match(reader, /setProperty\('--text-scale', String\(scale\)\)/);
   assert.doesNotMatch(reader, /font-size:\s*\d+px/);
-  assert.match(serviceWorker, /schoolheat-v154/);
+  assert.match(serviceWorker, /schoolheat-v155/);
   assert.match(serviceWorker, /fetch\(url, \{ cache: 'reload' \}\)/);
   assert.match(serviceWorker, /if \(!response\.ok\) throw new Error/);
   assert.doesNotMatch(serviceWorker, /cache\.addAll\(/);
@@ -1508,6 +1508,111 @@ test('recovers ESP32 history when the cursor is current but local readings are m
     assert.equal(importedRows[1].sequence, 79);
     assert.equal(entries.get('sh_esp32_last_sequence_test-device'), '79');
     assert.match(elements['wifi-sync-status'].textContent, /2 new reading\(s\) synced/);
+    assert.match(elements['wifi-sync-status'].textContent, /saved sync position did not match local ESP32 history/);
+  } finally {
+    if (previousDocument === undefined) delete context.document;
+    else context.document = previousDocument;
+    if (previousFetch === undefined) delete context.fetch;
+    else context.fetch = previousFetch;
+    if (previousWindow === undefined) delete context.window;
+    else context.window = previousWindow;
+    if (previousLocalStorage === undefined) delete context.localStorage;
+    else context.localStorage = previousLocalStorage;
+  }
+});
+
+test('recovers the latest ESP32 reading when local history trails the saved cursor', async () => {
+  const previousDocument = context.document;
+  const previousFetch = context.fetch;
+  const previousWindow = context.window;
+  const previousLocalStorage = context.localStorage;
+
+  try {
+    const entries = new Map([['sh_esp32_last_sequence_test-device', '79']]);
+    const requests = [];
+    const importedRows = [];
+    const elements = {
+      'location-select': { value: 'School Clinic' },
+      'wifi-sync-status': { textContent: '' }
+    };
+    context.document = { getElementById: id => elements[id] || null };
+    context.window = { ...previousWindow, isSecureContext: true };
+    context.localStorage = {
+      getItem: key => entries.has(key) ? entries.get(key) : null,
+      setItem: (key, value) => entries.set(key, String(value))
+    };
+    context.fetch = async url => {
+      const requestUrl = new URL(url);
+      const path = `${requestUrl.pathname}${requestUrl.search}`;
+      requests.push(path);
+      if (requestUrl.pathname === '/bridge/status') {
+        return {
+          ok: true,
+          json: async () => ({
+            deviceId: 'test-device',
+            storageReady: true,
+            pendingReadings: 79,
+            latestSavedSequence: 79,
+            droppedReadingsSinceBoot: 0
+          })
+        };
+      }
+      if (requestUrl.pathname === '/bridge/location') {
+        return { ok: true, json: async () => ({ locationSaved: true }) };
+      }
+      if (requestUrl.pathname === '/bridge/readings') {
+        const recovering = requestUrl.searchParams.get('after') === '0';
+        return {
+          ok: true,
+          json: async () => ({
+            readings: recovering
+              ? [
+                  {
+                    sequence: 78,
+                    temperature: 30,
+                    humidity: 65,
+                    timestamp: '2026-12-14T15:00:00Z'
+                  },
+                  {
+                    sequence: 79,
+                    temperature: 29.5,
+                    humidity: 67.8,
+                    timestamp: '2026-12-14T16:05:42Z'
+                  }
+                ]
+              : [],
+            cursor: 79,
+            latestSequence: 79,
+            hasMore: false,
+            untimestampedReadings: 0
+          })
+        };
+      }
+      throw new Error(`Unexpected bridge request: ${path}`);
+    };
+
+    const syncApp = Object.create(context.SchoolHeatAppForTest.prototype);
+    syncApp.wifiSyncActive = true;
+    syncApp.wifiSyncBusy = false;
+    syncApp.wifiSyncInitialSampleDone = false;
+    syncApp.readings = [{ id: 'esp32-test-device-78', source: 'esp32' }];
+    syncApp.recordDeviceStatus = () => {};
+    syncApp.importEsp32Readings = (deviceId, rows) => {
+      const existingIds = new Set(syncApp.readings.map(reading => reading.id));
+      const newRows = rows.filter(row => !existingIds.has(`esp32-${deviceId}-${row.sequence}`));
+      importedRows.push(...newRows);
+      return newRows;
+    };
+
+    await syncApp.syncLocalWifiReadings(false);
+    assert.deepEqual(requests, [
+      '/bridge/status',
+      '/bridge/location',
+      '/bridge/readings?after=0&limit=10'
+    ]);
+    assert.deepEqual(importedRows.map(row => row.sequence), [79]);
+    assert.equal(entries.get('sh_esp32_last_sequence_test-device'), '79');
+    assert.match(elements['wifi-sync-status'].textContent, /1 new reading\(s\) synced/);
     assert.match(elements['wifi-sync-status'].textContent, /saved sync position did not match local ESP32 history/);
   } finally {
     if (previousDocument === undefined) delete context.document;
